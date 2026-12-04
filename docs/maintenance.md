@@ -69,6 +69,8 @@ Before deploying, audit existing Sheet cells in the newly mapped columns as True
 
 ## 2. Adding a new lab
 
+The Lab 10 release maps `Lab 10 - S8` and `Lab 10 - S9` as independent manual-only opportunities (`lab10-s8`, `lab10-s9`) under mapping v8. Keep the existing 13-assignment Gradescope config and snapshot. The positive completion cache rebuilds automatically. Before refreshing, use `scripts.migrate_lab10_publication` to remove these headers from saved pending metadata; it preserves existing marks and visibility and does not infer credit. See [Lab 10 deployment](deployment.md#lab-10-manual-only-checkoffs-and-s89-display).
+
 ### 2.1 Collect the facts first
 
 For every green checkmark, record all of the following before editing code:

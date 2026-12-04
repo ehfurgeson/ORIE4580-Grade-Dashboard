@@ -1,6 +1,8 @@
 # Ubuntu Deployment
 
-For the current Lab 8/9 release, follow [Lab 8 and Lab 9 activation](#lab-8-and-lab-9-activation) before the first refresh, including private publication-state migration and Gradescope snapshot retirement.
+For the Lab 10 manual-only mappings and combined S8/9 display on an existing nine-standard installation, follow [Lab 10 deployment](#lab-10-manual-only-checkoffs-and-s89-display).
+
+For a server still awaiting the Lab 8/9 release, follow [Lab 8 and Lab 9 activation](#lab-8-and-lab-9-activation) first, including private publication-state migration and Gradescope snapshot retirement.
 
 For an existing installation using `exam2-publication.json`, follow the
 [shared publication-state rename](exam-publication-migration.md) before restarting refreshes.
@@ -415,3 +417,85 @@ do not restore it or repeat the move onto an existing backup. Then reset the
 failed service and run one manual refresh as above. The service must complete
 with `Result=success` and `ExecMainStatus=0` before re-enabling the timer. A failure
 at this startup validation step leaves the served student release unchanged.
+
+## Lab 10: manual-only checkoffs and S8/9 display
+
+For an existing nine-standard server, this release activates `Lab 10 - S8` and
+`Lab 10 - S9` as separate manual-only green checks. S8/9 is a display grouping;
+each standard still has two linked boxes and its own allocation. The Lab 10
+mapping itself needs no dependency, Gradescope config, service-unit, or
+snapshot-contract changes. Keep
+`gradescope-snapshot.json`; mapping v8 automatically rebuilds the positive cache,
+so the first refresh can take longer. If the server has not received the recent
+local-exam updates, also follow [local exam service setup](examiner-publication.md#service-setup)
+to install the current unit and verify cache permissions for Exam 3 and Exam Retry.
+The rebuild below installs the renamed `exam-review.js` and `exam-review.css`
+assets and regenerates pages that reference them.
+
+1. On your Mac, verify both new Sheet columns contain only True/False checkbox
+   values, then commit and push the reviewed changes:
+
+   ```sh
+   git add README.md docs sync scripts static tests
+   git commit -m "Add manual Lab 10 checks and group S8/9 display"
+   git push origin main
+   ```
+
+2. Connect and pause scheduling. If the service is `activating` or `active`, wait
+   for it to finish before pulling or migrating. Check for unexpected server
+   edits before pulling:
+
+   ```sh
+   ssh en-or-scully.orie.cornell.edu
+   sudo systemctl stop orie4580-checkoffs.timer
+   sudo systemctl show orie4580-checkoffs.service -p ActiveState -p SubState
+   cd /opt/orie4580-grade-dashboard
+   git status --short
+   git pull --ff-only origin main
+   .venv/bin/pytest -q
+   ```
+
+3. Migrate saved pending metadata before refreshing. Run these in order, stopping
+   on any error. Use unused output/backup names if these already exist. This
+   preserves all exam visibility flags, timestamps, and every existing checkmark;
+   it removes only the two activated pending headers and infers no credit:
+
+   ```sh
+   sudo env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m scripts.migrate_lab10_publication /var/lib/orie4580-dashboard/exam-publication.json /var/lib/orie4580-dashboard/exam-publication.lab10-migrated.json
+   sudo cp -p /var/lib/orie4580-dashboard/exam-publication.json /var/lib/orie4580-dashboard/exam-publication.pre-lab10.json
+   sudo install -o orie4580-dashboard -g www-data -m 0600 /var/lib/orie4580-dashboard/exam-publication.lab10-migrated.json /var/lib/orie4580-dashboard/exam-publication.json
+   sudo sh scripts/rebuild_dashboard.sh
+   ```
+
+   Use the actual state path from `systemctl cat orie4580-checkoffs.service` if
+   customized. Do not delete saved publication state. The rebuild installs the
+   new shared assets and preserves Exam 3 and Exam Retry reviews and PDFs.
+   It does not fetch Lab 10 data.
+
+4. Collect current Sheet checkoffs with one production refresh:
+
+   ```sh
+   sudo systemctl reset-failed orie4580-checkoffs.service
+   sudo systemctl start --no-block orie4580-checkoffs.service
+   sudo journalctl -fu orie4580-checkoffs.service
+   ```
+
+   Press Ctrl-C after completion, then confirm `Result=success` and
+   `ExecMainStatus=0`:
+
+   ```sh
+   sudo systemctl show orie4580-checkoffs.service -p ActiveState -p Result -p ExecMainStatus
+   ```
+
+5. Hard-refresh a student dashboard. Verify Lab 10 S8/S9 show only **Manual
+   checkoff**, True earns green and False does not, and both are absent from
+   pending mappings. Verify the single **S8/9** overview row and detail section,
+   with separate S8 and S9 linked boxes. Confirm exam visibility and protected
+   access still work. Only after success, resume scheduling:
+
+   ```sh
+   sudo systemctl enable --now orie4580-checkoffs.timer
+   ```
+
+If migration or refresh fails, leave the timer stopped and inspect the error.
+Do not retire the Gradescope snapshot for this manual-only update.

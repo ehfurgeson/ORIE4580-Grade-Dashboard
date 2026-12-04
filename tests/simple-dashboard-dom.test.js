@@ -261,8 +261,53 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   }
   const labs89Nodes = await run(labs89);
   assert.strictEqual(labs89Nodes['#dashboard'].hidden, false);
-  assert.strictEqual(labs89Nodes['#standards'].children.length, 9);
+  assert.strictEqual(labs89Nodes['#standards'].children.length, 8);
   assert.strictEqual(labs89Nodes['#earned-total'].textContent, '3 of 3');
+  const combined = labs89Nodes['#standards'].children.at(-1);
+  assert.equal(combined.children[0].textContent, 'S8/9');
+  assert.deepStrictEqual(combined.children.slice(1).map(section => section.id), ['standard-S8', 'standard-S9']);
+  const overview89 = labs89Nodes['#checkmark-overview'].children.at(-2);
+  assert.equal(overview89.children[0].textContent, 'S8/9');
+  assert.equal(overview89.children[0].href, '#standard-S8/9');
+  assert.equal(overview89.children[1].children.length, 2, 'Keep both standards allocations');
+  assert(overview89.children[1].children.every(boxes => boxes.children.length === 3),
+    'Each standard retains its label and two linked boxes');
+  assert.equal(overview89.children[2].children.length, 2, 'Include marks from both standards');
+  for (const sid of ['S8', 'S9']) {
+    labs89.standards.find(s => s.id === sid).checkmarks.push({
+      id: `lab10-${sid.toLowerCase()}`, label: `Lab 10 · ${sid}`, kind: 'green',
+      status: 'complete', requirements: [manual]
+    });
+  }
+  const lab10Nodes = await run(labs89);
+  assert.equal(lab10Nodes['#earned-total'].textContent, '5 of 5');
+  const lab10Assignment = lab10Nodes['#assignment-overview'].children.find(row => row.children[0].textContent === 'Lab 10');
+  assert.deepStrictEqual(lab10Assignment.children[1].children.map(slot => slot.href), ['#standard-S8', '#standard-S9']);
+  const onlyS8 = structuredClone(labs89);
+  onlyS8.standards = onlyS8.standards.filter(s => s.id !== 'S9');
+  assert.equal((await run(onlyS8))['#standards'].children.at(-1).children[0].textContent, 'S8', 'Subsets retain their own headings');
+  const groupedAllocation = structuredClone(labs89);
+  const groupedExamMark = (id, kind) => ({
+    id, label: id, kind, status: 'complete',
+    requirements: [{id: 'exam_score', source: 'gradescope_exam', status: 'complete'}]
+  });
+  groupedAllocation.standards.find(s => s.id === 'S8').checkmarks.push(groupedExamMark('exam4-q8', 'purple'));
+  groupedAllocation.standards.find(s => s.id === 'S9').checkmarks.push(
+    ...[1, 2, 3].map(q => groupedExamMark(`exam4-q${q}`, 'shiny_purple'))
+  );
+  const groupedNodes = await run(groupedAllocation);
+  const groupedOverview = groupedNodes['#checkmark-overview'].children.at(-2);
+  const groupedBoxes = groupedOverview.children[1].children;
+  assert.deepStrictEqual(groupedBoxes.map(boxes => boxes.children.slice(1).map(box => box.className)),
+    [['checkmark purple', 'checkmark green'], ['checkmark shiny_purple', 'checkmark shiny_purple']],
+    'Grouping must preserve independent purple priority and linked allocations');
+  const groupedPool = groupedNodes['#checkmark-overview'].children.at(-1);
+  assert.equal(groupedPool.children.length, 2, 'Only the unused S9 shiny mark overflows');
+  assert.match(groupedPool.children[1].title, /S9: Counts in shiny pool/);
+  for (const selector of ['#checkmark-overview', '#assignment-overview', '#standards']) {
+    assert.equal(groupedNodes[selector].querySelectorAll('.redundant-mark').length, 3,
+      `The merged S8/9 display preserves redundant-mark styling in ${selector}`);
+  }
   await checkStaffIndex();
   await checkStaffIndex(true);
   await checkStaffIndex(false, true);

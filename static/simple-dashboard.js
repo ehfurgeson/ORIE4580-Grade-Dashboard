@@ -201,26 +201,44 @@
     overview.append(headings);
     const pool = make('div', 'shiny-pool');
     let shinyCount = 0;
-    for (const [index, standard] of data.standards.entries()) {
-      const allocation = allocations[index];
+    for (const group of displayStandardGroups(data.standards)) {
       const row = make('div', 'overview-row');
-      const link = make('a', '', standard.id);
-      link.href = `#standard-${standard.id}`;
+      const link = make('a', '', group.id);
+      link.href = `#standard-${group.id}`;
+      const boxes = make('div', 'overview-linked-groups');
       const marks = make('div', 'compact-marks');
-      for (const item of allocation.earned) {
-        marks.append(renderCompactCheckmark(item, allocationLabel(item, allocation), allocation.redundant.has(item)));
+      for (const {standard, index} of group.members) {
+        const allocation = allocations[index];
+        const linked = renderLinkedBoxes(allocation, true);
+        if (group.members.length > 1) linked.prepend(make('span', 'overview-standard-label', standard.id));
+        boxes.append(linked);
+        for (const item of allocation.earned) {
+          marks.append(renderCompactCheckmark(item, `${standard.id}: ${allocationLabel(item, allocation)}`, allocation.redundant.has(item)));
+        }
+        for (const item of allocation.shiny) {
+          pool.append(renderCompactCheckmark(item, `${standard.id}: Counts in shiny pool (overflow)`));
+          shinyCount += 1;
+        }
       }
-      if (allocation.earned.length === 0) marks.append(make('span', 'note', 'None yet'));
-      row.append(link, renderLinkedBoxes(allocation, true), marks);
+      if (marks.children.length === 0) marks.append(make('span', 'note', 'None yet'));
+      row.append(link, group.members.length > 1 ? boxes : boxes.children[0], marks);
       overview.append(row);
-      for (const item of allocation.shiny) {
-        pool.append(renderCompactCheckmark(item, `${standard.id}: Counts in shiny pool (overflow)`));
-        shinyCount += 1;
-      }
     }
     pool.prepend(make('strong', '', 'Shiny pool (overflow)'));
     if (shinyCount === 0) pool.append(make('span', 'note', 'No overflow yet'));
     overview.append(pool);
+  }
+
+  // Display S8 and S9 together while retaining each standard's own allocation.
+  function displayStandardGroups(standards) {
+    const combine = standards.some(s => s.id === 'S8') && standards.some(s => s.id === 'S9');
+    const groups = new Map();
+    standards.forEach((standard, index) => {
+      const id = combine && ['S8', 'S9'].includes(standard.id) ? 'S8/9' : standard.id;
+      if (!groups.has(id)) groups.set(id, {id, members: []});
+      groups.get(id).members.push({standard, index});
+    });
+    return [...groups.values()];
   }
 
   function renderAssignments(data, allocations, { absent, unavailable }) {
@@ -229,7 +247,7 @@
     const groups = new Map();
     data.standards.forEach((standard, index) => {
       for (const mark of standard.checkmarks) {
-        const match = /^(?:(exam|lab)(\d+)|examretry)-q(\d+)/.exec(mark.id || '');
+        const match = /^(?:(exam|lab)(\d+)|examretry)-(?:q|s)(\d+)/.exec(mark.id || '');
         const name = match?.[1] ? `${match[1] === 'exam' ? 'Exam' : 'Lab'} ${match[2]}`
           : mark.label.split(' · ')[0];
         if (!groups.has(name)) groups.set(name, []);
@@ -361,30 +379,35 @@
     renderOverview(data, allocations);
     renderAssignments(data, allocations, { absent, unavailable });
     const standards = document.querySelector('#standards');
-    for (const [standardIndex, standard] of data.standards.entries()) {
-      const allocation = allocations[standardIndex];
+    for (const group of displayStandardGroups(data.standards)) {
       const article = make('article', 'standard');
-      article.id = `standard-${standard.id}`;
-      article.append(make('p', 'standard-id', standard.id));
-      article.append(make('h3', '', standard.name));
-      article.append(renderLinkedBoxes(allocation));
-      const overflow = make('div', 'shiny-pool');
-      overflow.append(make('strong', '', 'Shiny overflow'));
-      if (!allocation.shiny.length) overflow.append(make('span', 'note', 'None yet'));
-      for (const item of allocation.shiny) {
-        overflow.append(renderCompactCheckmark(item, 'Counts in shiny pool (overflow)'));
+      article.id = `standard-${group.id}`;
+      article.append(make('p', 'standard-id', group.id));
+      for (const {standard, index: standardIndex} of group.members) {
+        const allocation = allocations[standardIndex];
+        const detail = make('section', 'standard-detail');
+        if (group.members.length > 1) detail.id = `standard-${standard.id}`;
+        detail.append(make('h3', '', group.members.length > 1 ? `${standard.id}: ${standard.name}` : standard.name));
+        detail.append(renderLinkedBoxes(allocation));
+        const overflow = make('div', 'shiny-pool');
+        overflow.append(make('strong', '', 'Shiny overflow'));
+        if (!allocation.shiny.length) overflow.append(make('span', 'note', 'None yet'));
+        for (const item of allocation.shiny) {
+          overflow.append(renderCompactCheckmark(item, 'Counts in shiny pool (overflow)'));
+        }
+        detail.append(overflow);
+        const list = make('ul', 'mapped-checkoffs');
+        if (standard.checkmarks.length === 0) {
+          list.append(make('li', 'empty', 'No mapped checkoff opportunities are in the sheet yet.'));
+        } else {
+          for (const checkmark of standard.checkmarks) list.append(renderCheckmark(checkmark, allocation));
+        }
+        detail.append(list);
+        article.append(detail);
+        earned += allocation.earned.length;
+        available += standard.checkmarks.length;
       }
-      article.append(overflow);
-      const list = make('ul', 'mapped-checkoffs');
-      if (standard.checkmarks.length === 0) {
-        list.append(make('li', 'empty', 'No mapped checkoff opportunities are in the sheet yet.'));
-      } else {
-        for (const checkmark of standard.checkmarks) list.append(renderCheckmark(checkmark, allocation));
-      }
-      article.append(list);
       standards.append(article);
-      earned += allocation.earned.length;
-      available += standard.checkmarks.length;
     }
     document.querySelector('#earned-total').textContent = `${earned} of ${available}`;
     statusElement.hidden = true;

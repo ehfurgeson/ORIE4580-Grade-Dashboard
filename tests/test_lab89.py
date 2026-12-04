@@ -74,7 +74,7 @@ def test_lab9_exact_contract_and_cache_eligibility():
     labs, _ = filter_completion_cache(cache, cfg, {'abc123'})
     assert labs == {('abc123', 'lab9-q1')}
     assert not {'lab8-q1', 'lab9-q2'} & cache['lab_contracts'].keys()
-    assert LAB_MAPPING_VERSION == 'lab-mapping-v7'
+    assert LAB_MAPPING_VERSION == 'lab-mapping-v8'
     changed = replace(rule, contract_version='lab9-q1-v2')
     assert lab_contract_fingerprint(cfg, changed) != lab_contract_fingerprint(cfg, rule)
     # A valid old cache still cannot carry evidence across the mapping release.

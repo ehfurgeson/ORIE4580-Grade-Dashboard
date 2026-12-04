@@ -1,5 +1,7 @@
 # ORIE 4580 Grade Dashboard
 
+Lab 10 S8 and S9 are manual-only green opportunities. Student pages group these standards under S8/9 while preserving their separate grading allocations. For this update, follow [Lab 10 deployment](docs/deployment.md#lab-10-manual-only-checkoffs-and-s89-display).
+
 For local exam review publishing, see [the pull setup and permissions guide](docs/examiner-publication.md).
 
 A small Zola frontend and Python publishing pipeline for the Fall 2026 standards-based grade dashboard. The UI allocates green, purple, and shiny-purple checkmarks to the syllabus checkbox system and shows the first currently satisfied grading threshold.

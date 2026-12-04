@@ -126,6 +126,9 @@ header > p:last-child { margin: .4rem 0 0; color: var(--muted); }
 .overview-heading { color: var(--muted); font-size: .75rem; }
 .overview-row > a { color: var(--ink); font-weight: 700; }
 .overview-row .linked-boxes { margin: 0; }
+.overview-linked-groups { display: grid; gap: .35rem; }
+.overview-standard-label { color: var(--muted); font-size: .7rem; }
+.standard-detail + .standard-detail { margin-top: 1.25rem; }
 
 .compact-marks,
 .shiny-pool {
