@@ -1,6 +1,6 @@
 # ORIE 4580 Grade Dashboard
 
-Lab 10 S8 and S9 are manual-only green opportunities. Student pages group these standards under S8/9 while preserving their separate grading allocations. For this update, follow [Lab 10 deployment](docs/deployment.md#lab-10-manual-only-checkoffs-and-s89-display).
+Lab 10 S8 and S9 are manual-only green opportunities. The student dashboard pools marks for both standards into one S8/9 row with two shared linked boxes. To update the display from existing data, follow [Rebuild presentation from saved data](docs/deployment.md#rebuild-presentation-from-saved-data). To activate Lab 10 checkoffs, follow [Lab 10 deployment](docs/deployment.md#lab-10-manual-only-checkoffs-and-s89-display).
 
 For local exam review publishing, see [the pull setup and permissions guide](docs/examiner-publication.md).
 

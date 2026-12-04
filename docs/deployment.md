@@ -1,6 +1,6 @@
 # Ubuntu Deployment
 
-For the Lab 10 manual-only mappings and combined S8/9 display on an existing nine-standard installation, follow [Lab 10 deployment](#lab-10-manual-only-checkoffs-and-s89-display).
+To update the combined S8/9 display using already published checkmarks, follow [Rebuild presentation from saved data](#rebuild-presentation-from-saved-data). To activate Lab 10 manual-only mappings on an existing nine-standard installation, follow [Lab 10 deployment](#lab-10-manual-only-checkoffs-and-s89-display).
 
 For a server still awaiting the Lab 8/9 release, follow [Lab 8 and Lab 9 activation](#lab-8-and-lab-9-activation) first, including private publication-state migration and Gradescope snapshot retirement.
 
@@ -27,7 +27,19 @@ Real student JSON must never be copied into Git, `static/`, or `public/`.
 
 ## Rebuild presentation from saved data
 
-After pulling code, run from `/opt/orie4580-grade-dashboard`:
+For the S8/9 display update on a server already publishing S8 and S9, install the
+two browser assets from the updated checkout:
+
+```sh
+sudo install -o root -g www-data -m 0644 \
+  static/simple-dashboard.js static/simple-style.css /var/www/html/orie4580_fa26/
+```
+
+Hard-refresh a student dashboard. The updated page uses the existing published
+checkoffs.
+
+To reinstall all presentation assets and regenerate the pages from saved data,
+run from `/opt/orie4580-grade-dashboard`:
 
 ```sh
 sudo sh scripts/rebuild_dashboard.sh
@@ -421,8 +433,8 @@ at this startup validation step leaves the served student release unchanged.
 ## Lab 10: manual-only checkoffs and S8/9 display
 
 For an existing nine-standard server, this release activates `Lab 10 - S8` and
-`Lab 10 - S9` as separate manual-only green checks. S8/9 is a display grouping;
-each standard still has two linked boxes and its own allocation. The Lab 10
+`Lab 10 - S9` as separate manual-only green checks. The student dashboard
+allocates marks from both standards to one shared pair of S8/9 boxes. The Lab 10
 mapping itself needs no dependency, Gradescope config, service-unit, or
 snapshot-contract changes. Keep
 `gradescope-snapshot.json`; mapping v8 automatically rebuilds the positive cache,
@@ -490,7 +502,7 @@ assets and regenerates pages that reference them.
 5. Hard-refresh a student dashboard. Verify Lab 10 S8/S9 show only **Manual
    checkoff**, True earns green and False does not, and both are absent from
    pending mappings. Verify the single **S8/9** overview row and detail section,
-   with separate S8 and S9 linked boxes. Confirm exam visibility and protected
+   with two shared linked boxes. Confirm exam visibility and protected
    access still work. Only after success, resume scheduling:
 
    ```sh

@@ -56,7 +56,7 @@ The table below is authoritative. A valid Sheet column absent from it is quarant
 
 Course staff approved `Lab 10 - S8` → S8 and `Lab 10 - S9` → S9 as two independent manual-only green opportunities. Each earns green only when its own Sheet checkbox is True. Neither accepts a Gradescope rule. Mapping v8 activates strict True/False validation for both columns; malformed cells abort the refresh and preserve the previous release. Audit/backfill live cells before deployment.
 
-The student overview and progress details group S8 and S9 under **S8/9**, preserving each standard's wording, opportunities, two linked boxes, and independent allocation. The catalog still has nine standards and eighteen linked boxes; grading rules are unchanged.
+The student dashboard pools marks from both standards into one **S8/9** allocation with two shared linked boxes and one shiny overflow. Progress details list each standard's wording and opportunities under the combined allocation. Saved records and the staff index use the separate S8 and S9 IDs.
 
 ### Grouped manual checkoffs
 

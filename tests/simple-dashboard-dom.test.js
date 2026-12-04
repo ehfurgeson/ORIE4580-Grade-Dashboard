@@ -265,13 +265,13 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   assert.strictEqual(labs89Nodes['#earned-total'].textContent, '3 of 3');
   const combined = labs89Nodes['#standards'].children.at(-1);
   assert.equal(combined.children[0].textContent, 'S8/9');
-  assert.deepStrictEqual(combined.children.slice(1).map(section => section.id), ['standard-S8', 'standard-S9']);
+  assert.deepStrictEqual(combined.querySelectorAll('section').map(section => section.id), ['standard-S8', 'standard-S9']);
+  assert.equal(combined.querySelectorAll('.linked-boxes').length, 1, 'Details show one shared pair');
   const overview89 = labs89Nodes['#checkmark-overview'].children.at(-2);
   assert.equal(overview89.children[0].textContent, 'S8/9');
   assert.equal(overview89.children[0].href, '#standard-S8/9');
-  assert.equal(overview89.children[1].children.length, 2, 'Keep both standards allocations');
-  assert(overview89.children[1].children.every(boxes => boxes.children.length === 3),
-    'Each standard retains its label and two linked boxes');
+  assert.deepStrictEqual(overview89.children[1].children.map(box => box.className),
+    ['checkmark green', 'checkmark green'], 'Each standard can contribute to the same pair');
   assert.equal(overview89.children[2].children.length, 2, 'Include marks from both standards');
   for (const sid of ['S8', 'S9']) {
     labs89.standards.find(s => s.id === sid).checkmarks.push({
@@ -285,7 +285,9 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   assert.deepStrictEqual(lab10Assignment.children[1].children.map(slot => slot.href), ['#standard-S8', '#standard-S9']);
   const onlyS8 = structuredClone(labs89);
   onlyS8.standards = onlyS8.standards.filter(s => s.id !== 'S9');
-  assert.equal((await run(onlyS8))['#standards'].children.at(-1).children[0].textContent, 'S8', 'Subsets retain their own headings');
+  const onlyS8Nodes = await run(onlyS8);
+  assert.equal(onlyS8Nodes['#standards'].children.at(-1).children[0].textContent, 'S8', 'Subsets retain their own headings');
+  assert.equal(onlyS8Nodes['#checkmark-overview'].children.at(-2).children[0].href, '#standard-S8');
   const groupedAllocation = structuredClone(labs89);
   const groupedExamMark = (id, kind) => ({
     id, label: id, kind, status: 'complete',
@@ -297,16 +299,17 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   );
   const groupedNodes = await run(groupedAllocation);
   const groupedOverview = groupedNodes['#checkmark-overview'].children.at(-2);
-  const groupedBoxes = groupedOverview.children[1].children;
-  assert.deepStrictEqual(groupedBoxes.map(boxes => boxes.children.slice(1).map(box => box.className)),
-    [['checkmark purple', 'checkmark green'], ['checkmark shiny_purple', 'checkmark shiny_purple']],
-    'Grouping must preserve independent purple priority and linked allocations');
+  assert.deepStrictEqual(groupedOverview.children[1].children.map(box => box.className),
+    ['checkmark purple', 'checkmark shiny_purple'], 'Purple priority applies across both standards');
   const groupedPool = groupedNodes['#checkmark-overview'].children.at(-1);
-  assert.equal(groupedPool.children.length, 2, 'Only the unused S9 shiny mark overflows');
-  assert.match(groupedPool.children[1].title, /S9: Counts in shiny pool/);
+  assert.deepStrictEqual(groupedPool.children.slice(1).map(mark => mark.title), [
+    'Shiny purple: exam4-q2. S8/9: Counts in shiny pool (overflow)',
+    'Shiny purple: exam4-q3. S8/9: Counts in shiny pool (overflow)'
+  ]);
+  assert.equal(groupedNodes['#earned-total'].textContent, '9 of 9');
   for (const selector of ['#checkmark-overview', '#assignment-overview', '#standards']) {
-    assert.equal(groupedNodes[selector].querySelectorAll('.redundant-mark').length, 3,
-      `The merged S8/9 display preserves redundant-mark styling in ${selector}`);
+    assert.equal(groupedNodes[selector].querySelectorAll('.redundant-mark').length, 4,
+      `All four green marks are redundant in ${selector}`);
   }
   await checkStaffIndex();
   await checkStaffIndex(true);
