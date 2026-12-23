@@ -432,20 +432,25 @@ at this startup validation step leaves the served student release unchanged.
 
 ## Lab 10: manual-only checkoffs and S8/9 display
 
-For an existing nine-standard server, this release activates `Lab 10 - S8` and
-`Lab 10 - S9` as separate manual-only green checks. The student dashboard
+On a nine-standard server, `Lab 10 - Others` awards one manual green check for each
+listed standard from S1 through S7. If S8/S9 are already live, run the migration
+again if the Others column appears in saved pending mappings. Use fresh migration
+and backup filenames. Only a full refresh collects the new checks.
+
+`Lab 10 - S8` and `Lab 10 - S9` remain independent manual checkboxes. The student dashboard
 allocates marks from both standards to one shared pair of S8/9 boxes. The Lab 10
 mapping itself needs no dependency, Gradescope config, service-unit, or
 snapshot-contract changes. Keep
-`gradescope-snapshot.json`; mapping v8 automatically rebuilds the positive cache,
+`gradescope-snapshot.json`; mapping v9 automatically rebuilds the positive cache,
 so the first refresh can take longer. If the server has not received the recent
 local-exam updates, also follow [local exam service setup](examiner-publication.md#service-setup)
 to install the current unit and verify cache permissions for Exam 3 and Exam Retry.
 The rebuild below installs the renamed `exam-review.js` and `exam-review.css`
 assets and regenerates pages that reference them.
 
-1. On your Mac, verify both new Sheet columns contain only True/False checkbox
-   values, then commit and push the reviewed changes:
+1. Verify the S8 and S9 columns contain True/False checkboxes and the Others
+   cells are blank or contain space-separated standards such as `S1 S3 S7`.
+   Commit and push the reviewed changes.
 
    ```sh
    git add README.md docs sync scripts static tests
@@ -470,7 +475,7 @@ assets and regenerates pages that reference them.
 3. Migrate saved pending metadata before refreshing. Run these in order, stopping
    on any error. Use unused output/backup names if these already exist. This
    preserves all exam visibility flags, timestamps, and every existing checkmark;
-   it removes only the two activated pending headers and infers no credit:
+   it removes only activated Lab 10 headers and infers no credit.
 
    ```sh
    sudo env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m scripts.migrate_lab10_publication /var/lib/orie4580-dashboard/exam-publication.json /var/lib/orie4580-dashboard/exam-publication.lab10-migrated.json
@@ -499,7 +504,9 @@ assets and regenerates pages that reference them.
    sudo systemctl show orie4580-checkoffs.service -p ActiveState -p Result -p ExecMainStatus
    ```
 
-5. Hard-refresh a student dashboard. Verify Lab 10 S8/S9 show only **Manual
+5. Hard-refresh a student dashboard. Verify Lab 10 shows one green check per
+   distinct listed S1–S7 standard and Others is absent from pending mappings.
+   Verify Lab 10 S8/S9 show only **Manual
    checkoff**, True earns green and False does not, and both are absent from
    pending mappings. Verify the single **S8/9** overview row and detail section,
    with two shared linked boxes. Confirm exam visibility and protected

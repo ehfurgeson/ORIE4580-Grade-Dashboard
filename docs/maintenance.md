@@ -6,10 +6,10 @@ This guide explains the dashboard data flow and how to add labs, standards, exam
 
 A lab opportunity has up to two independent facts:
 
-1. A Google Sheet checkbox records the staff checkoff.
+1. A Google Sheet checkbox or the Lab 10 standards list records the staff checkoff.
 2. A configured Gradescope assignment records an autograder pass.
 
-An autograded opportunity earns green only when both facts are complete. A declared manual-only opportunity earns green from the Google Sheet checkbox alone.
+An autograded opportunity earns green only when both facts are complete. A declared manual-only opportunity earns green from the Google Sheet alone.
 
 The main files are:
 
@@ -69,7 +69,7 @@ Before deploying, audit existing Sheet cells in the newly mapped columns as True
 
 ## 2. Adding a new lab
 
-The Lab 10 release maps `Lab 10 - S8` and `Lab 10 - S9` as independent manual-only opportunities (`lab10-s8`, `lab10-s9`) under mapping v8. Keep the existing 13-assignment Gradescope config and snapshot. The positive completion cache rebuilds automatically. Before refreshing, use `scripts.migrate_lab10_publication` to remove these headers from saved pending metadata; it preserves existing marks and visibility and does not infer credit. See [Lab 10 deployment](deployment.md#lab-10-manual-only-checkoffs-and-s89-display).
+Mapping v9 adds `Lab 10 - Others`, a space-separated list of S1–S7 standards, alongside the independent `Lab 10 - S8` and `Lab 10 - S9` checkboxes. All Lab 10 checks are manual-only. Keep the existing 13-assignment Gradescope config and snapshot. The positive completion cache rebuilds automatically. Before refreshing, use `scripts.migrate_lab10_publication` to remove these headers from saved pending metadata; it preserves existing marks and visibility and does not infer credit. See [Lab 10 deployment](deployment.md#lab-10-manual-only-checkoffs-and-s89-display).
 
 ### 2.1 Collect the facts first
 

@@ -3,9 +3,15 @@ from __future__ import annotations
 
 import re
 
-LAB_MAPPING_VERSION = "lab-mapping-v8"
+LAB_MAPPING_VERSION = 'lab-mapping-v9'
 
-# Each worksheet column belongs to exactly one syllabus checkmark opportunity.
+# One list cell can award several independent manual checks.
+LAB10_OTHERS_HEADERS = frozenset({'Lab 10 - Others', 'Lab 10 - others'})
+LAB10_OTHERS_MAPPINGS = {
+    f'S{number}': (f'lab10-s{number}', f"Lab 10 · S{number}") for number in range(1, 8)
+}
+
+# Each checkbox column belongs to exactly one syllabus checkmark opportunity.
 # Multiple columns with the same opportunity ID must all be complete to earn it.
 COLUMN_MAPPINGS = {
     "Lab 1 - Q1.3": ('S1', "lab1-q1-2", "Lab 1 · Q1–2"),
@@ -70,15 +76,26 @@ OPPORTUNITY_HEADER_GROUPS = {
     "lab8-q1": (frozenset({"Lab 8 - Q1"}),),
     "lab9-q1": (frozenset({"Lab 9 - Q1"}),),
     "lab9-q2": (frozenset({"Lab 9 - Q2"}),),
+    **{
+        opportunity: tuple(frozenset({header}) for header in sorted(LAB10_OTHERS_HEADERS))
+        for opportunity, _ in LAB10_OTHERS_MAPPINGS.values()
+    },
     "lab10-s8": (frozenset({"Lab 10 - S8"}),),
     "lab10-s9": (frozenset({"Lab 10 - S9"}),),
 }
 
 
-OPPORTUNITY_IDS = frozenset(mapping[1] for mapping in COLUMN_MAPPINGS.values())
+OPPORTUNITY_MAPPINGS = {
+    opportunity: (standard, label) for standard, (opportunity, label) in LAB10_OTHERS_MAPPINGS.items()
+}
+for _standard, _opportunity, _label in COLUMN_MAPPINGS.values():
+    if OPPORTUNITY_MAPPINGS.setdefault(_opportunity, (_standard, _label)) != (_standard, _label):
+        raise RuntimeError(f"Inconsistent standard or label for {_opportunity}")
+OPPORTUNITY_IDS = frozenset(OPPORTUNITY_MAPPINGS)
+LAB10_OTHERS_IDS = frozenset(opportunity for opportunity, _ in LAB10_OTHERS_MAPPINGS.values())
 MANUAL_ONLY_OPPORTUNITY_IDS = frozenset({
     "lab4-q1", "lab5-q1", "lab5-q2", "lab5-q3", "lab7-q1", "lab7-q2", "lab8-q1", "lab9-q2",
-    "lab10-s8", "lab10-s9",
+    *LAB10_OTHERS_IDS, "lab10-s8", "lab10-s9",
 })
 AUTOGRADER_OPPORTUNITY_IDS = frozenset({
     "lab1-q1-2", "lab1-q3", "lab2-q1", "lab2-q2", "lab2-q3",
@@ -97,13 +114,19 @@ for _opportunity_id, _groups in OPPORTUNITY_HEADER_GROUPS.items():
         column for column, mapping in COLUMN_MAPPINGS.items()
         if mapping[1] == _opportunity_id
     }
+    if _opportunity_id in LAB10_OTHERS_IDS:
+        _mapped_headers.update(LAB10_OTHERS_HEADERS)
     if not _groups or any(not group for group in _groups) or set().union(*_groups) != _mapped_headers:
-        raise RuntimeError("approved Sheet-header groups do not match COLUMN_MAPPINGS")
+        raise RuntimeError("approved Sheet-header groups do not match the mapped columns")
 LAB_ASSIGNMENT_PATTERN = re.compile(
     r"^\s*Lab\s*(?P<lab>[0-9]+)\s*[,;:\-]\s*Q\s*"
     r"(?P<start>[0-9]+)(?:\s*[-–—]\s*(?P<end>[0-9]+))?\s*$",
     re.IGNORECASE,
 )
+
+
+def is_mapped_header(header: str) -> bool:
+    return header in COLUMN_MAPPINGS or header in LAB10_OTHERS_HEADERS
 
 
 def opportunity_from_assignment_title(title: object) -> str | None:

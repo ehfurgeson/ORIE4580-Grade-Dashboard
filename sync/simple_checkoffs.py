@@ -8,7 +8,10 @@ import json
 import re
 from typing import Any
 
-from .checkoff_mappings import COLUMN_MAPPINGS, OPPORTUNITY_HEADER_GROUPS, OPPORTUNITY_IDS
+from .checkoff_mappings import (
+    COLUMN_MAPPINGS, LAB10_OTHERS_HEADERS, LAB10_OTHERS_MAPPINGS,
+    OPPORTUNITY_HEADER_GROUPS, OPPORTUNITY_IDS, OPPORTUNITY_MAPPINGS, is_mapped_header,
+)
 from .standards import STANDARDS
 
 NETID_COLUMN = "NetID"
@@ -69,6 +72,24 @@ def _mapped_standards(row: dict[str, Any], item_headers: list[str], row_number: 
         )
         by_standard[standard_id].append(opportunity)
 
+    # Only listed standards are opportunities for this student.
+    for header in LAB10_OTHERS_HEADERS.intersection(row):
+        value = row[header]
+        listed = set(value.split()) if isinstance(value, str) else None
+        if listed is None or not listed.issubset(LAB10_OTHERS_MAPPINGS):
+            raise ValueError(
+                f"row {row_number} column {header!r} must list standards S1 through S7 separated by spaces"
+            )
+        for standard_id in listed:
+            opportunity_id, label = LAB10_OTHERS_MAPPINGS[standard_id]
+            by_standard[standard_id].append({
+                'id': opportunity_id,
+                'label': label,
+                'kind': 'green',
+                'status': 'complete',
+                'requirements': [{'label': header, 'status': 'complete'}],
+            })
+
     return [
         {
             "id": standard_id,
@@ -101,7 +122,9 @@ def rows_to_simple_records(
     if any(not valid_checkoff_header(header) for header in item_headers):
         raise ValueError("Google worksheet has an unsafe checkoff header")
     mapped = [header for header in item_headers if header in COLUMN_MAPPINGS]
-    unmapped = [header for header in item_headers if header not in COLUMN_MAPPINGS]
+    if len(LAB10_OTHERS_HEADERS.intersection(headers)) > 1:
+        raise ValueError("Google worksheet has multiple Lab 10 Others columns")
+    unmapped = [header for header in item_headers if not is_mapped_header(header)]
     mapped_opportunities = {COLUMN_MAPPINGS[header][1] for header in mapped}
     for opportunity_id in mapped_opportunities:
         actual_headers = frozenset(
@@ -140,6 +163,28 @@ def rows_to_simple_records(
     return records
 
 
+def manual_detail_headers(opportunity: str, details: Any) -> set[str] | None:
+    """Validate Sheet entries shared by manual and combined records."""
+    if not isinstance(opportunity, str) or not isinstance(details, list) or not details:
+        return None
+    headers = set()
+    for item in details:
+        if not isinstance(item, dict) or set(item) != {'label', 'status'}:
+            return None
+        header, status = item['label'], item['status']
+        if not isinstance(header, str) or header in headers:
+            return None
+        if not isinstance(status, str) or status not in STATUSES:
+            return None
+        if header in LAB10_OTHERS_HEADERS and status != 'complete':
+            return None
+        headers.add(header)
+    # Each checkbox belongs to one opportunity. The list header is shared by S1–S7.
+    if headers not in OPPORTUNITY_HEADER_GROUPS.get(opportunity, ()):
+        return None
+    return headers
+
+
 def validate_manual_record(record: Any) -> list[str]:
     """Validate normalized worksheet input before the Gradescope merge."""
     errors: list[str] = []
@@ -173,7 +218,7 @@ def validate_manual_record(record: Any) -> list[str]:
         unmapped_names = [item for item in unmapped if isinstance(item, str)]
         if len(unmapped_names) != len(set(unmapped_names)):
             errors.append("unmapped_columns contains a duplicate header")
-        if any(item in COLUMN_MAPPINGS for item in unmapped_names):
+        if any(is_mapped_header(item) for item in unmapped_names):
             errors.append("unmapped_columns contains a mapped header")
 
     standards = record.get("standards")
@@ -211,15 +256,8 @@ def validate_manual_record(record: Any) -> list[str]:
                     errors.append(f"duplicate checkmark: {opportunity}")
                 else:
                     opportunity_ids.add(opportunity)
-                authoritative = [
-                    (header, mapping) for header, mapping in COLUMN_MAPPINGS.items()
-                    if mapping[1] == opportunity
-                ] if isinstance(opportunity, str) else []
-                if authoritative and any(
-                    mapping[0] != standard_id or mapping[2] != checkmark["label"]
-                    for _header, mapping in authoritative
-                ):
-                    errors.append(f"{prefix} does not match the approved mapping")
+                    if OPPORTUNITY_MAPPINGS[opportunity] != (standard_id, checkmark['label']):
+                        errors.append(f"{prefix} does not match the approved mapping")
                 if (
                     checkmark["kind"] != "green"
                     or not isinstance(checkmark["status"], str)
@@ -230,31 +268,12 @@ def validate_manual_record(record: Any) -> list[str]:
                 if not isinstance(requirements, list) or not requirements:
                     errors.append(f"{prefix}.requirements must be a nonempty list")
                     continue
-                valid_requirements = True
-                local_headers: set[str] = set()
-                for item in requirements:
-                    if (
-                        not isinstance(item, dict)
-                        or set(item) != {"label", "status"}
-                        or not isinstance(item.get("status"), str)
-                        or item.get("status") not in STATUSES
-                        or not isinstance(item.get("label"), str)
-                    ):
-                        valid_requirements = False
-                        continue
-                    header = item["label"]
-                    mapping = COLUMN_MAPPINGS.get(header)
-                    if mapping is None or mapping[0] != standard_id or mapping[1] != opportunity or mapping[2] != checkmark["label"]:
-                        valid_requirements = False
-                    if header in local_headers or header in detail_headers:
-                        valid_requirements = False
-                    local_headers.add(header)
-                    detail_headers.add(header)
-                if frozenset(local_headers) not in OPPORTUNITY_HEADER_GROUPS.get(opportunity, ()):
-                    valid_requirements = False
-                if not valid_requirements:
+                headers = manual_detail_headers(opportunity, requirements)
+                if headers is None:
                     errors.append(f"{prefix}.requirements is invalid")
-                elif checkmark["status"] != (
+                    continue
+                detail_headers.update(headers)
+                if checkmark["status"] != (
                     "complete" if all(item["status"] == "complete" for item in requirements) else "incomplete"
                 ):
                     errors.append(f"{prefix}.status does not match its requirements")

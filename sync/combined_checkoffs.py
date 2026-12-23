@@ -7,15 +7,15 @@ import json
 from typing import Any
 
 from .checkoff_mappings import (
-    AUTOGRADER_OPPORTUNITY_IDS, COLUMN_MAPPINGS, MANUAL_ONLY_OPPORTUNITY_IDS,
-    OPPORTUNITY_HEADER_GROUPS, OPPORTUNITY_IDS,
+    AUTOGRADER_OPPORTUNITY_IDS, MANUAL_ONLY_OPPORTUNITY_IDS,
+    OPPORTUNITY_IDS, OPPORTUNITY_MAPPINGS, is_mapped_header,
 )
 from .gradescope import validate_snapshot
 from .gradescope_exam import EXAM_OPPORTUNITIES, ExamImport
 from .gradescope_exam2 import EXAM2_OPPORTUNITIES
 from .simple_checkoffs import (
     MAX_WORKSHEET_COLUMNS, NETID_PATTERN, STATUSES as MANUAL_STATUSES,
-    valid_checkoff_header, validate_manual_record,
+    manual_detail_headers, valid_checkoff_header, validate_manual_record,
 )
 from .standards import STANDARDS
 
@@ -182,7 +182,7 @@ def validate_combined_record(record: Any) -> list[str]:
         unmapped_names = [item for item in unmapped if isinstance(item, str)]
         if len(unmapped_names) != len(set(unmapped_names)):
             errors.append("unmapped_columns contains a duplicate header")
-        if any(item in COLUMN_MAPPINGS for item in unmapped_names):
+        if any(is_mapped_header(item) for item in unmapped_names):
             errors.append("unmapped_columns contains a mapped header")
 
     standards = record.get("standards")
@@ -231,14 +231,7 @@ def validate_combined_record(record: Any) -> list[str]:
                 if kind == "green":
                     if not isinstance(checkmark["status"], str) or checkmark["status"] not in MANUAL_STATUSES:
                         errors.append("lab checkmark status is invalid")
-                    authoritative = [
-                        mapping for mapping in COLUMN_MAPPINGS.values()
-                        if mapping[1] == opportunity
-                    ] if isinstance(opportunity, str) else []
-                    if not authoritative or any(
-                        mapping[0] != standard_id or mapping[2] != checkmark["label"]
-                        for mapping in authoritative
-                    ):
+                    if not known_opportunity or OPPORTUNITY_MAPPINGS[opportunity] != (standard_id, checkmark['label']):
                         errors.append("lab checkmark does not match the approved mapping")
                     manual_only = opportunity in MANUAL_ONLY_OPPORTUNITY_IDS if known_opportunity else False
                     autograded = opportunity in AUTOGRADER_OPPORTUNITY_IDS if known_opportunity else False
@@ -267,37 +260,12 @@ def validate_combined_record(record: Any) -> list[str]:
                     ):
                         errors.append("manual requirement is invalid")
                     details = manual["details"]
-                    details_valid = isinstance(details, list) and bool(details)
-                    local_headers: set[str] = set()
-                    if details_valid:
-                        for item in details:
-                            if (
-                                not isinstance(item, dict)
-                                or set(item) != {"label", "status"}
-                                or not isinstance(item.get("label"), str)
-                                or not isinstance(item.get("status"), str)
-                                or item.get("status") not in MANUAL_STATUSES
-                            ):
-                                details_valid = False
-                                continue
-                            header = item["label"]
-                            mapping = COLUMN_MAPPINGS.get(header)
-                            if (
-                                mapping is None
-                                or mapping[0] != standard_id
-                                or mapping[1] != opportunity
-                                or mapping[2] != checkmark["label"]
-                                or header in local_headers
-                                or header in detail_headers
-                            ):
-                                details_valid = False
-                            local_headers.add(header)
-                            detail_headers.add(header)
-                    if frozenset(local_headers) not in OPPORTUNITY_HEADER_GROUPS.get(opportunity, ()):
-                        details_valid = False
-                    if not details_valid:
+                    headers = manual_detail_headers(opportunity, details)
+                    if headers is None:
                         errors.append("manual requirement details are invalid")
-                    elif manual["status"] != (
+                        continue
+                    detail_headers.update(headers)
+                    if manual["status"] != (
                         "complete" if all(item["status"] == "complete" for item in details) else "incomplete"
                     ):
                         errors.append("manual requirement does not match its details")

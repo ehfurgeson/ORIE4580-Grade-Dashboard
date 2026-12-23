@@ -1,6 +1,6 @@
 from sync.checkoff_mappings import (
     AUTOGRADER_OPPORTUNITY_IDS, COLUMN_MAPPINGS, MANUAL_ONLY_OPPORTUNITY_IDS,
-    OPPORTUNITY_HEADER_GROUPS, OPPORTUNITY_IDS,
+    LAB10_OTHERS_HEADERS, LAB10_OTHERS_IDS, OPPORTUNITY_HEADER_GROUPS, OPPORTUNITY_IDS,
 )
 from sync.google_sheets import rows_to_records
 from sync.gradescope_exam import EXAM_OPPORTUNITIES
@@ -45,5 +45,7 @@ def test_every_lab_opportunity_has_exactly_one_explicit_policy_and_header_group(
             column for column, mapping in COLUMN_MAPPINGS.items()
             if mapping[1] == opportunity_id
         }
+        if opportunity_id in LAB10_OTHERS_IDS:
+            mapped.update(LAB10_OTHERS_HEADERS)
         assert groups
         assert set().union(*groups) == mapped

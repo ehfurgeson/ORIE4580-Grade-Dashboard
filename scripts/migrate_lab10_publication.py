@@ -10,9 +10,10 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
+from sync.checkoff_mappings import LAB10_OTHERS_HEADERS
 from sync.exam_publication import _validate_state, write_publication_state
 
-ACTIVATED_HEADERS = {"Lab 10 - S8", "Lab 10 - S9"}
+ACTIVATED_HEADERS = {'Lab 10 - S8', 'Lab 10 - S9', *LAB10_OTHERS_HEADERS}
 
 
 def migrate_lab10_state(state: dict) -> dict:
@@ -21,7 +22,7 @@ def migrate_lab10_state(state: dict) -> dict:
     if not isinstance(records, list) or not records:
         raise ValueError("publication state requires records")
     # Validate everything else before changing metadata. Never infer marks from
-    # quarantined columns: their raw checkbox values were never saved.
+    # quarantined columns: their raw cell values were never saved.
     for record in records:
         if not isinstance(record.get("unmapped_columns"), list):
             raise ValueError("unmapped_columns must be a list")

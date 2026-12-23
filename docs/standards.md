@@ -49,10 +49,19 @@ The table below is authoritative. A valid Sheet column absent from it is quarant
 | Lab 8, Q1 | `lab8-q1` | `S8` | `Lab 8 - Q1` | **Manual-only** | None |
 | Lab 9, Q1 | `lab9-q1` | `S7` | `Lab 9 - Q1` | Autograded | `9030150`; 3 points; 3 × 1-point tests |
 | Lab 9, Q2 | `lab9-q2` | `S9` | `Lab 9 - Q2` | **Manual-only** | None |
+| Lab 10, S1 | `lab10-s1` | `S1` | `Lab 10 - Others` | **Manual-only** | None |
+| Lab 10, S2 | `lab10-s2` | `S2` | `Lab 10 - Others` | **Manual-only** | None |
+| Lab 10, S3 | `lab10-s3` | `S3` | `Lab 10 - Others` | **Manual-only** | None |
+| Lab 10, S4 | `lab10-s4` | `S4` | `Lab 10 - Others` | **Manual-only** | None |
+| Lab 10, S5 | `lab10-s5` | `S5` | `Lab 10 - Others` | **Manual-only** | None |
+| Lab 10, S6 | `lab10-s6` | `S6` | `Lab 10 - Others` | **Manual-only** | None |
+| Lab 10, S7 | `lab10-s7` | `S7` | `Lab 10 - Others` | **Manual-only** | None |
 | Lab 10, S8 | `lab10-s8` | `S8` | `Lab 10 - S8` | **Manual-only** | None |
 | Lab 10, S9 | `lab10-s9` | `S9` | `Lab 10 - S9` | **Manual-only** | None |
 
 ### Lab 10 manual checkoffs
+
+Mapping v9 accepts one `Lab 10 - Others` column (also spelled `Lab 10 - others`). Enter uppercase S1 through S7 separated by spaces, for example `S1 S3 S7`. Each distinct listed standard earns one green check. Extra whitespace is fine. A blank cell earns none. Unlisted standards add no empty slots to Lab 10 and do not affect the opportunity total. Invalid entries stop the refresh.
 
 Course staff approved `Lab 10 - S8` → S8 and `Lab 10 - S9` → S9 as two independent manual-only green opportunities. Each earns green only when its own Sheet checkbox is True. Neither accepts a Gradescope rule. Mapping v8 activates strict True/False validation for both columns; malformed cells abort the refresh and preserve the previous release. Audit/backfill live cells before deployment.
 

@@ -327,7 +327,8 @@ def test_frontend_displays_both_requirement_sources_safely():
 
 
 def test_strict_merge_covers_every_configured_lab_opportunity():
-    row = {"NetID": "abc123", **{column: True for column in COLUMN_MAPPINGS}}
+    row = {'NetID': 'abc123', **dict.fromkeys(COLUMN_MAPPINGS, True),
+           'Lab 10 - Others': 'S1 S2 S3 S4 S5 S6 S7'}
     record = rows_to_simple_records([row], updated_at=NOW, worksheet="Lab Checkoffs")[0]
     opportunities = sorted(AUTOGRADER_OPPORTUNITY_IDS)
     full_snapshot = {

@@ -273,16 +273,19 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   assert.deepStrictEqual(overview89.children[1].children.map(box => box.className),
     ['checkmark green', 'checkmark green'], 'Each standard can contribute to the same pair');
   assert.equal(overview89.children[2].children.length, 2, 'Include marks from both standards');
-  for (const sid of ['S8', 'S9']) {
+  for (const sid of ['S1', 'S3', 'S7', 'S8', 'S9']) {
     labs89.standards.find(s => s.id === sid).checkmarks.push({
       id: `lab10-${sid.toLowerCase()}`, label: `Lab 10 · ${sid}`, kind: 'green',
       status: 'complete', requirements: [manual]
     });
   }
   const lab10Nodes = await run(labs89);
-  assert.equal(lab10Nodes['#earned-total'].textContent, '5 of 5');
+  assert.equal(lab10Nodes['#earned-total'].textContent, '8 of 8');
   const lab10Assignment = lab10Nodes['#assignment-overview'].children.find(row => row.children[0].textContent === 'Lab 10');
-  assert.deepStrictEqual(lab10Assignment.children[1].children.map(slot => slot.href), ['#standard-S8', '#standard-S9']);
+  const lab10Slots = lab10Assignment.children[1].children;
+  assert.deepStrictEqual(lab10Slots.map(slot => slot.href),
+    ['#standard-S1', '#standard-S3', '#standard-S7', '#standard-S8', '#standard-S9']);
+  assert.ok(lab10Slots.every(slot => slot.children[1].className.includes('green') && slot.children[1].textContent === '✓'));
   const onlyS8 = structuredClone(labs89);
   onlyS8.standards = onlyS8.standards.filter(s => s.id !== 'S9');
   const onlyS8Nodes = await run(onlyS8);
@@ -306,7 +309,7 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
     'Shiny purple: exam4-q2. S8/9: Counts in shiny pool (overflow)',
     'Shiny purple: exam4-q3. S8/9: Counts in shiny pool (overflow)'
   ]);
-  assert.equal(groupedNodes['#earned-total'].textContent, '9 of 9');
+  assert.equal(groupedNodes['#earned-total'].textContent, '12 of 12');
   for (const selector of ['#checkmark-overview', '#assignment-overview', '#standards']) {
     assert.equal(groupedNodes[selector].querySelectorAll('.redundant-mark').length, 4,
       `All four green marks are redundant in ${selector}`);
