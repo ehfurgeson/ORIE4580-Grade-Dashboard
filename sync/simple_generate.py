@@ -79,10 +79,12 @@ def render_staff_index(netids: list[str]) -> str:
             f'<th scope="col" data-sort="roster{index}" data-roster-column>{escape(label)}</th>'
             for index, label in enumerate(roster.columns)
         )
+    staff_standards = {key: name for key, name in STANDARDS.items() if key not in ('S8', 'S9')}
+    staff_standards['S8/9'] = f"S8: {STANDARDS['S8']} S9: {STANDARDS['S9']}"
     headings = ''.join(
         f'<th scope="col" class="staff-private" data-standard="{standard_id}" hidden '
         f'title="{escape(name, quote=True)}">{standard_id}</th>'
-        for standard_id, name in STANDARDS.items()
+        for standard_id, name in staff_standards.items()
     )
     rows = []
     for netid in sorted(netids):
@@ -148,7 +150,7 @@ def render_staff_index(netids: list[str]) -> str:
     </section>
   </main>
   <script src="../exam-review.js?v=compact-1" defer></script>
-  <script src="../simple-dashboard.js?v=compact-1" defer></script>
+  <script src="../simple-dashboard.js?v=staff-s89" defer></script>
 </body>
 </html>
 """

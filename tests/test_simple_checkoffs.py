@@ -268,6 +268,9 @@ def test_publisher_creates_exact_netid_authorization(tmp_path):
     assert 'X-Robots-Tag "noindex, nofollow, noarchive"' in parent_rule
     staff_index = (output / "index.html").read_text()
     assert "Protected staff index" in staff_index
+    assert staff_index.count('data-standard="S8/9"') == 1
+    assert 'data-standard="S8"' not in staff_index
+    assert 'data-standard="S9"' not in staff_index
     assert '<a href="./abc123/">abc123</a>' in staff_index
     assert "noindex, nofollow, noarchive" in staff_index
     assert (student_dir / "index.html").exists()

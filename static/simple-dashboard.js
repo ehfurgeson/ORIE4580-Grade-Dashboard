@@ -223,8 +223,7 @@
     overview.append(pool);
   }
 
-  function displayStandardGroups(standards) {
-    const combine = standards.some(s => s.id === 'S8') && standards.some(s => s.id === 'S9');
+  function displayStandardGroups(standards, combine = standards.some(s => s.id === 'S8') && standards.some(s => s.id === 'S9')) {
     const groups = new Map();
     for (const standard of standards) {
       const id = combine && ['S8', 'S9'].includes(standard.id) ? 'S8/9' : standard.id;
@@ -512,7 +511,12 @@
     }
 
     function fillRow(row, data, updatedAt, unavailable = []) {
-      const allocations = data.standards.map(standard => allocateStandard(standard.checkmarks));
+      // The staff table has a fixed S8/9 column even for catalogs with just one member.
+      const groups = displayStandardGroups(data.standards, standardIds.includes('S8/9'));
+      if (groups.some(group => !standardIds.includes(group.id))) {
+        throw new Error('The student summary does not match this index.');
+      }
+      const allocations = groups.map(group => group.allocation);
       const purple = allocations.reduce((sum, allocation) => sum + allocation.shiny.length +
         allocation.linked.filter(mark => mark.kind !== 'green').length, 0);
       const missing = allocations.reduce((sum, allocation) => sum + 2 - allocation.linked.length, 0);
@@ -530,30 +534,29 @@
       }
       const cells = standardIds.map(id => {
         const cell = privateCell();
-        const index = data.standards.findIndex(standard => standard.id === id);
-        if (index < 0) {
+        const group = groups.find(group => group.id === id);
+        if (!group) {
           cell.textContent = 'N/A';
           cell.title = 'This standard does not apply to this student.';
           return cell;
         }
-        const allocation = allocations[index];
-        cell.append(renderLinkedBoxes(allocation, true));
+        cell.append(renderLinkedBoxes(group.allocation, true));
         return cell;
       });
       const overflow = privateCell();
       const pool = make('div', 'compact-marks');
       const shinyCount = allocations.reduce((sum, allocation) => sum + allocation.shiny.length, 0);
       if (!shinyCount) pool.append(make('span', 'note', '—'));
-      allocations.forEach((allocation, index) => {
+      groups.forEach(({id, allocation}) => {
         for (const mark of allocation.shiny) {
-          pool.append(renderCompactCheckmark(mark, `${data.standards[index].id}: Counts in shiny pool (overflow)`));
+          pool.append(renderCompactCheckmark(mark, `${id}: Counts in shiny pool (overflow)`));
         }
       });
       const values = { purple, missing, shiny: shinyCount };
-      data.standards.forEach((standard, index) => {
-        const linked = allocations[index].linked;
+      groups.forEach(({id, allocation}) => {
+        const linked = allocation.linked;
         // Lexicographic order of linked boxes: purple (including shiny), purple + green, shiny.
-        values[standard.id] = linked.filter(mark => mark.kind !== 'green').length * 100 +
+        values[id] = linked.filter(mark => mark.kind !== 'green').length * 100 +
           linked.length * 10 +
           linked.filter(mark => mark.kind === 'shiny_purple').length;
       });
@@ -577,8 +580,7 @@
             if (!response.ok) throw new Error(`Request failed (${response.status}).`);
             const data = await response.json();
             const { updatedAt } = validatePayload(data);
-            if (data.student.netid !== row.dataset.netid ||
-                data.standards.some(standard => !standardIds.includes(standard.id))) {
+            if (data.student.netid !== row.dataset.netid) {
               throw new Error('The student summary does not match this index.');
             }
             const result = applyExamSummaries(data);

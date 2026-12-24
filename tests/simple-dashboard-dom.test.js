@@ -113,12 +113,12 @@ async function run(data, { legacyTemplate = false, examData = undefined, retryDa
   return nodes;
 }
 
-async function checkStaffIndex(withRoster = false, supplementFailure = false) {
+async function checkStaffIndex(withRoster = false, supplementFailure = false, shared = null) {
   const root = new Element();
   const controls = Object.fromEntries([
     '#student-search', '#toggle-checkmarks', '#staff-status', '#student-count', '#no-students'
   ].map(id => [id, new Element()]));
-  const headings = ['S1', 'S2'].map(id => {
+  const headings = ['S1', 'S2', 'S8/9'].map(id => {
     const element = new Element('th');
     element.dataset.standard = id;
     element.className = 'staff-private';
@@ -176,6 +176,14 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   const data = payload(6, []);
   data.exam_summaries = {exam3: [{id: 'q2', normal_credit: supplementFailure ? 'invalid' : 'met'}]};
   data.standards = data.standards.slice(0, 2);
+  if (shared) {
+    for (const [id, kinds] of Object.entries(shared.marks)) {
+      data.standards.push({id, name: id, checkmarks: kinds.map(kind => ({
+        kind, status: 'complete', label: id,
+        requirements: [{id: 'exam_score', source: 'gradescope_exam', status: 'complete'}]
+      }))});
+    }
+  }
   data.standards[0].checkmarks = ['purple', 'purple', 'purple', 'shiny_purple'].map((kind, index) => ({
     kind, status: 'complete', label: `Question ${index}`, requirements: [{
       id: 'exam_score', source: 'gradescope_exam', status: 'complete'
@@ -207,8 +215,14 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
     'Requests finishing after Hide must stay hidden');
   const cells = rows[0].querySelectorAll('.staff-private');
   assert.deepStrictEqual(requests, ['./abc123/checkoffs.json', './xy99/checkoffs.json']);
-  assert.strictEqual(cells[0].textContent, supplementFailure ? '3' : '4', 'Include Exam 3 Q2 and shiny overflow');
-  assert.strictEqual(cells[1].textContent, supplementFailure ? '2' : '1', 'Exam 3 Q2 fills an S2 box');
+  assert.strictEqual(cells[0].textContent, String((supplementFailure ? 3 : 4) + (shared?.purple ?? 0)));
+  assert.strictEqual(cells[1].textContent, String((supplementFailure ? 2 : 1) + (shared?.missing ?? 0)));
+  if (shared) {
+    assert.equal(cells[4].children[0].children.length, 2, 'S8/9 has one pair of linked boxes');
+    if (shared.overflow) assert.match(cells[5].children[0].children.at(-1).title, /S8\/9: Counts in shiny pool/);
+  } else {
+    assert.equal(cells[4].textContent, 'N/A', 'No extra missing boxes for smaller catalogs');
+  }
   assert.match(rows[1].querySelectorAll('.staff-private')[0].textContent, /Unavailable.*403/);
   controls['#toggle-checkmarks'].listeners.click();
   assert.strictEqual(requests.length, supplementFailure ? 4 : 3, 'Failed and partial rows are retried');
@@ -329,6 +343,12 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   await checkStaffIndex();
   await checkStaffIndex(true);
   await checkStaffIndex(false, true);
+  await checkStaffIndex(false, false, {marks: {S8: [], S9: []}, purple: 0, missing: 2});
+  await checkStaffIndex(false, false, {marks: {S9: ['purple']}, purple: 1, missing: 1});
+  await checkStaffIndex(false, false, {
+    marks: {S8: ['purple', 'shiny_purple'], S9: ['purple', 'purple']},
+    purple: 3, missing: 0, overflow: true
+  });
   const examData = JSON.parse(fs.readFileSync('fixtures/exam3/synthetic-student.json'));
   const integrated = await run(payload(6, []), {examData});
   assert.equal(integrated['#earned-total'].textContent, '4 of 9');
