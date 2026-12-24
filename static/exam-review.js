@@ -157,7 +157,7 @@
       parsed.append(partLabel);
     }
     const content = styled('div', 'answer-content');
-    content.append(styled('pre', 'answer-text', text));
+    if (text !== null) content.append(styled('pre', 'answer-text', text));
     if (typeof correctAnswer === 'string' && correctAnswer.trim()) {
       content.append(styled('p', 'correct-answer', `Correct answer: ${correctAnswer}`));
     }
@@ -223,7 +223,12 @@
           for (const [label, value] of Object.entries(fields)) {
             mathLabels.add(label);
             const matches = images.filter(image => image.label === label); matches.forEach(image => used.add(image));
-            body.append(answerPair(value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value, null, 2), matches, label, pdfUrl, question.parts.find(part => part.label === label)?.outcome, question.parts.find(part => part.label === label)?.correct_answer));
+            // These explanations were not transcribed for grading. Keep their original scans.
+            const scanOnly = data.exam === 4 && question.id === 'q9' && ['9.1.why', '9.2.why'].includes(label);
+            if (scanOnly && !matches.length) continue;
+            const text = value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+            const part = question.parts.find(part => part.label === label);
+            body.append(answerPair(scanOnly ? null : text, matches, label, pdfUrl, part?.outcome, part?.correct_answer));
           }
         } else {
           images.forEach(image => used.add(image));

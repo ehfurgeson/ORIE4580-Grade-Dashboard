@@ -202,6 +202,25 @@ test('part badges show math judgments and code judgments without plots', () => {
   assert.deepEqual(code.map(node => node.children[1].textContent), ['Correct', 'Blank']);
 });
 
+test('Exam 4 Q9 keeps both explanation scans and only the graded transcripts', () => {
+  const window = {};
+  const document = {querySelector: () => null, createElement: tag => new Element(tag),
+    createDocumentFragment: () => new Element('fragment')};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../static/exam-review.js'), 'utf8'), {window, document});
+  const root = new Element('main');
+  const all = node => [node, ...node.children.flatMap(all)];
+  const answers = {'9.1': 'Model A', '9.1.why': 'unchecked one', '9.2': 'skill_C()', '9.2.why': 'unchecked two'};
+  const question = {id: 'q9', title: 'Skill issue', normal_credit: 'met', parts: [],
+    answers: [{format: 'json', text: JSON.stringify({answers})}],
+    images: Object.keys(answers).map(label => ({label, src: 'data:image/png;base64,AAAA'}))};
+  window.Exam3Review.render({schema_version: 1, exam: 4, questions: [question]}, root);
+  const nodes = all(root);
+  assert.deepEqual(nodes.filter(n => n.tag === 'pre').map(n => n.textContent), ['Model A', 'skill_C()']);
+  assert.ok(!nodes.some(n => n.textContent.includes('unchecked')));
+  assert.deepEqual(nodes.filter(n => n.tag === 'img').map(n => n.alt),
+    Object.keys(answers).map(label => 'Original scanned answer ' + label));
+});
+
 test('Exam 4 preserves exported titles and renders feedback as text and inline code', () => {
   const window = {};
   const document = {querySelector: () => null, createElement: tag => new Element(tag),
