@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "exam": 4,
+  "exported_at": "2026-12-21T19:30:00+00:00",
+  "student": {"id": "123", "first": "Example", "last": "Student", "email": "abc123@cornell.edu"},
+  "questions": [
+    {
+      "id": "q8", "title": "Counting arrivals", "standard": "S8",
+      "normal_credit": "met", "credit_kind": "purple", "shiny_credit": null,
+      "answers": [{"format": "json", "text": "{\"answers\":{\"8.1\":\"4\"}}"}],
+      "parts": [{"label": "8.1", "outcome": "met", "correct_answer": "4", "plots": [], "message": null}],
+      "images": []
+    },
+    {
+      "id": "q9", "title": "Choosing a model", "standard": "S9",
+      "normal_credit": "met", "credit_kind": "purple", "shiny_credit": null,
+      "answers": [{"format": "pseudocode", "text": "for model in models:\n    compare(model, data)"}],
+      "parts": [{"label": "9", "outcome": "met", "plots": [], "message": null}],
+      "images": []
+    },
+    {
+      "id": "q10", "title": "An extra draw", "standard": "S1",
+      "normal_credit": "blank", "credit_kind": "shiny_purple", "shiny_credit": null,
+      "answers": [{"format": "json", "text": "{\"answers\":{\"10.1\":\"\"}}"}],
+      "parts": [{"label": "10.1", "outcome": "blank", "plots": [], "message": null}],
+      "images": []
+    },
+    {
+      "id": "q11", "title": "Comparing estimates", "standard": "S3",
+      "normal_credit": "not_met", "credit_kind": "shiny_purple", "shiny_credit": null,
+      "answers": [{"format": "json", "text": "{\"answers\":{\"11.1\":\"0.5\"}}"}],
+      "parts": [{"label": "11.1", "outcome": "not_met", "correct_answer": "0.25", "plots": [], "message": null}],
+      "comment": "You found the standard deviation.\nThe question asks for the variance.",
+      "images": []
+    },
+    {
+      "id": "q13", "title": "A stopping rule", "standard": "S6",
+      "normal_credit": "met", "credit_kind": "shiny_purple", "shiny_credit": null,
+      "answers": [{"format": "pseudocode", "text": "return count >= limit"}],
+      "parts": [{"label": "13", "outcome": "met", "plots": [], "message": null}],
+      "images": []
+    }
+  ]
+}

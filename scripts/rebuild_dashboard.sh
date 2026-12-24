@@ -35,14 +35,13 @@ install -o root -g www-data -m 0644 \
 
 # The parent shell holds the refresh lock throughout both operations.
 sudo -u orie4580-dashboard -g www-data env PYTHONDONTWRITEBYTECODE=1 .venv/bin/python - <<'PY'
-from sync.exam_publication import load_publication_state, visible_records
+from sync.exam_publication import load_publication_state, review_visibility, visible_records
 from sync.simple_generate import write_simple_release
 state = load_publication_state('/var/lib/orie4580-dashboard/exam-publication.json')
 paths = write_simple_release(
     visible_records(state['records'], state['visible']),
     '/var/www/html/orie4580_fa26/students',
-    exam3_visible=state.get('exam3_visible', False),
-    exam_retry_visible=state.get('exam_retry_visible', False),
+    **review_visibility(state),
 )
 print(f"Rebuilt {len(paths)} student dashboards, the staff index, and local exam review pages. Installed shared assets.")
 print("Preserved exam visibility settings and existing local exam reviews and PDFs. Used saved data.")

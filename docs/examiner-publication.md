@@ -1,6 +1,6 @@
 # Publishing local exam reviews
 
-Exam 3 and Exam Retry use the same import format and publication workflow.
+Exam 3, Exam Retry, and Exam 4 use the same import format and publication workflow.
 Their caches are private. The dashboard keeps published reviews and full scans
 in its protected student tree.
 
@@ -8,6 +8,49 @@ in its protected student tree.
 | --- | --- | --- |
 | Exam 3 | `/var/cache/examiner-exports` | `/var/lib/examiner/exam_03/pdfs` |
 | Exam Retry | `/var/cache/examinator-dashboard/exam_retry/exports` | `/var/cache/examinator-dashboard/exam_retry/pdfs` |
+| Exam 4 | `/var/cache/examinator-dashboard/exam_04/exports` | `/var/cache/examinator-dashboard/exam_04/pdfs` |
+
+## Exam 4 staging and release
+
+Exam 4 starts hidden, including when the saved state predates Exam 4. No state
+migration is needed. These commands use saved grades without polling Gradescope
+or Google Sheets. Run them while the regular refresh is idle.
+
+**Before release**, install the updated checkout and rebuild the pages once.
+
+```sh
+cd /opt/orie4580-grade-dashboard
+sudo sh scripts/rebuild_dashboard.sh
+```
+
+Once Examinator has written the version 1 batches and scans, import them while
+hidden. The dashboard account needs read access to both directories.
+
+```sh
+sudo -u orie4580-dashboard -g www-data .venv/bin/python -B -m scripts.pull_local_grades \
+  /var/cache/examinator-dashboard/exam_04/exports \
+  --state /var/lib/orie4580-dashboard/exam-publication.json \
+  --output /var/www/html/orie4580_fa26/students \
+  --lock-file /var/lib/orie4580-dashboard/refresh.lock --require-hidden
+```
+
+Check the import message for a successful import with visibility OFF. If no
+batches exist, the command leaves the dashboard unchanged. Verify that Apache
+denies direct `exam4.json` and `exam4.pdf` requests while hidden. The dashboard
+shows empty slots and a disabled tab. To preview an export privately, open
+`static/exam-review.html` locally and select a student JSON file.
+
+**Only when ready to release**, enable Exam 4. Replace `on` with `off` to hide
+it again. The switch preserves the visibility of the other exams.
+
+```sh
+sudo -u orie4580-dashboard -g www-data .venv/bin/python -B -m scripts.set_exam4_visibility on \
+  /var/lib/orie4580-dashboard/exam-publication.json /var/www/html/orie4580_fa26/students \
+  --lock-file /var/lib/orie4580-dashboard/refresh.lock
+```
+
+For automatic imports of later regrades, follow [Service setup](#service-setup)
+to install the updated unit. The release switch works independently of the timer.
 
 ## One-time local pull
 
@@ -47,7 +90,7 @@ it replaces the live student tree.
 
 ## Scheduled collection
 
-The three-hour refresh checks both export caches. Use one `--local-grades EXPORTS`
+The three-hour refresh checks all three export caches. Use one `--local-grades EXPORTS`
 per exam and `--local-grade-pdfs EXPORTS PDFS` if the PDFs live elsewhere.
 It publishes full scans when they are available and reuses already published
 scans for the same submission. A missing scan source still permits a scheduled
@@ -70,9 +113,9 @@ replacement behavior. Use `--local-grades` for the scheduled cache workflow.
 
 ## Service setup
 
-Give the `orie4580-dashboard` account traversal and read access to both caches
+Give the `orie4580-dashboard` account traversal and read access to all three caches
 and the PDF sources. Keep the export caches outside the web root. The checked-in
-service configures both paths. From the Grade Dashboard checkout, run:
+service configures all three paths. From the Grade Dashboard checkout, run:
 
 ```sh
 sudo install -o root -g root -m 0644 deployment/orie4580-checkoffs.service \
@@ -120,8 +163,4 @@ To release Exam Retry after checking the imported reviews, run:
 sudo -u orie4580-dashboard -g www-data .venv/bin/python -m scripts.set_exam_retry_visibility on /var/lib/orie4580-dashboard/exam-publication.json /var/www/html/orie4580_fa26/students --lock-file /var/lib/orie4580-dashboard/refresh.lock
 ```
 
-`--require-hidden` checks the visibility of the exam being imported. Another exam
-in this format is a row in `sync/local_grades.py` `ADAPTERS`, in
-`sync/simple_generate.py` `REVIEW_PDFS` (and its page and hidden rule), in
-`static/exam-review.js` `exams` and `static/simple-dashboard.js` sources, plus
-its own visibility flag.
+`--require-hidden` checks the visibility of the exam being imported. See [Exam 4 staging and release](#exam-4-staging-and-release) for the final exam.

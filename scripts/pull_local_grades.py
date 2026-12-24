@@ -5,8 +5,8 @@ import argparse
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sync.exam_publication import load_publication_state, visible_records
-from sync.local_grades import ADAPTERS, local_format
+from sync.exam_publication import load_publication_state, review_visibility, visible_records
+from sync.local_grades import LOCAL_EXAMS, local_format
 from sync.simple_generate import write_simple_release
 
 
@@ -38,20 +38,18 @@ def main() -> None:
         state = load_publication_state(args.state)
         if state is None:
             raise ValueError("No collected dashboard state; use the state path from the scheduled refresh")
-        exam3_visible = state.get('exam3_visible', False)
-        exam_retry_visible = state.get('exam_retry_visible', False)
-        retry = ADAPTERS[format_key][0] == 'exam_retry.json'
-        exam, visible = ("Exam Retry", exam_retry_visible) if retry else ("Exam 3", exam3_visible)
+        stem, exam = LOCAL_EXAMS[format_key[1]]
+        flags = review_visibility(state)
+        visible = flags[f'{stem}_visible']
         if args.require_hidden and visible:
-            raise ValueError(f"{exam} is visible; hide it with set_exam{'_retry' if retry else '3'}_visibility before importing")
+            raise ValueError(f"{exam} is visible. Hide it with set_{stem}_visibility before importing")
         imported_at = datetime.now(timezone.utc).isoformat()
         pdfs = args.pdfs or args.source.parent / 'pdfs'
         _require_private_state(pdfs, args.output, args.output.parent)
         paths = write_simple_release(visible_records(state['records'], state['visible']), args.output,
                                      local_grades=args.source, local_imported_at=imported_at,
-                                     exam3_visible=exam3_visible, exam_retry_visible=exam_retry_visible,
                                      examiner_pdfs=pdfs,
-                                     refresh_examiner_pdfs=args.refresh_pdfs)
+                                     refresh_examiner_pdfs=args.refresh_pdfs, **flags)
     except (OSError, ValueError, KeyError, RuntimeError) as error:
         parser.error(str(error))
     finally:

@@ -61,7 +61,7 @@ function payload(version, pending) {
   };
 }
 
-async function run(data, { legacyTemplate = false, examData = undefined, retryData = null } = {}) {
+async function run(data, { legacyTemplate = false, examData = undefined, retryData = null, exam4Data = null } = {}) {
   const nodes = elements();
   nodes["#dashboard"].hidden = true;
   nodes["#unmapped-columns-section"].hidden = true;
@@ -92,7 +92,7 @@ async function run(data, { legacyTemplate = false, examData = undefined, retryDa
     location: {hash: ''},
     fetch: async url => {
       if (url === 'checkoffs.json') return {ok: true, json: async () => data};
-      const review = url === 'exam3.json' ? examData : retryData;
+      const review = {'exam3.json': examData, 'exam_retry.json': retryData, 'exam4.json': exam4Data}[url];
       return review === null ? {ok: false, status: 404} : {ok: true, json: async () => review};
     },
     console,
@@ -200,7 +200,7 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   assert.match(rows[1].querySelectorAll('.staff-private')[0].textContent, /Unavailable.*403/);
   controls['#toggle-checkmarks'].listeners.click();
   assert.strictEqual(requests.length, supplementFailure ? 4 : 3, 'Failed and partial rows are retried');
-  if (supplementFailure) assert.match(cells[0].children.at(-1).textContent, /Partial results: Exam 3, Exam Retry unavailable/);
+  if (supplementFailure) assert.match(cells[0].children.at(-1).textContent, /Partial results: Exam 3, Exam Retry, Exam 4 unavailable/);
   purpleHeader.children[0].listeners.click();
   assert.strictEqual(purpleHeader.attributes['aria-sort'], 'descending');
   assert.strictEqual(body.children[0].dataset.netid, 'abc123', 'Unavailable stays last');
@@ -343,19 +343,38 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   assert.deepStrictEqual(slots.map(slot => slot.children[1].textContent), ['–', '?', '✦']);
   assert.strictEqual(slots[0].href, '#standard-S2');
 
-  assignmentData.standards[0].checkmarks.push(examMark('exam2-q1', 'complete'), examMark('exam4-q1', 'complete'), {
+  assignmentData.standards[0].checkmarks.push(examMark('exam2-q1', 'complete'), {
     id: 'lab1-q1', label: 'Lab 1 · Question 1', kind: 'green', status: 'complete', requirements: [manual]
   });
   const absentExams = await run(assignmentData, {examData: null});
   const assignmentRows = absentExams['#assignment-overview'].children;
   assert.deepStrictEqual(assignmentRows.map(row => row.children[0].textContent),
     ['Exam 1', 'Exam 2', 'Exam 3', 'Exam Retry', 'Exam 4', 'Lab 1']);
-  for (const [row, count] of [[assignmentRows[2], 9], [assignmentRows[3], 7]]) {
+  for (const [row, count] of [[assignmentRows[2], 9], [assignmentRows[3], 7], [assignmentRows[4], 13]]) {
     const emptySlots = row.children[1].children;
     assert.equal(emptySlots.length, count);
     assert(emptySlots.every(slot => slot.children[1].textContent === '–' && !slot.href));
   }
-  assert.equal(absentExams['#earned-total'].textContent, '4 of 6');
+  assert.equal(absentExams['#earned-total'].textContent, '3 of 5');
+
+  const exam4Standards = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S1', 'S3', 'S4', 'S6'];
+  const exam4Data = {schema_version: 1, exam: 4, questions: exam4Standards.map((standard, index) => ({
+    id: `q${index + 1}`, title: 'Synthetic', standard, normal_credit: 'met', shiny_credit: null,
+    credit_kind: index < 9 ? 'purple' : 'shiny_purple', answers: [], parts: []
+  }))};
+  const fullCatalog = payload(6, []);
+  fullCatalog.standards.push(...['S8', 'S9'].map(id => ({id, name: id, checkmarks: []})));
+  const finalNodes = await run(fullCatalog, {examData: null, exam4Data});
+  const finalRow = finalNodes['#assignment-overview'].children[2];
+  assert.equal(finalRow.children[0].children[0].href, 'exam4/');
+  const finalSlots = finalRow.children[1].children;
+  assert.deepStrictEqual(finalSlots.map(slot => slot.children[0].textContent), exam4Standards);
+  assert.deepStrictEqual(finalSlots.map(slot => slot.href), exam4Standards.map((_, i) => `exam4/#q${i + 1}`));
+  assert.deepStrictEqual(finalSlots.map(slot => slot.children[1].textContent),
+    [...Array(9).fill('✓'), ...Array(4).fill('✦')]);
+  assert.equal(finalNodes['#earned-total'].textContent, '13 of 13');
+  assert.deepStrictEqual(finalNodes['#checkmark-overview'].children.at(-2).children[1].children.map(box => box.className),
+    ['checkmark purple', 'checkmark purple'], 'Q8 and Q9 both fill the shared S8/9 pair');
 
   const retryData = {...examData, exam: 'retry', questions: [examData.questions[0]]};
   const reversedStandards = {...assignmentData, standards: [...assignmentData.standards].reverse()};

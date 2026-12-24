@@ -31,7 +31,7 @@ def test_private_state_round_trip_and_hidden_filter(tmp_path, state):
         assert filtered["checkmarks"] == [mark for mark in full["checkmarks"] if not mark["id"].startswith("exam2-q")]
 
 
-@pytest.mark.parametrize("change", ["timestamp", "timezone", "visible", "extra", "empty", "duplicate", "incomplete"])
+@pytest.mark.parametrize("change", ["timestamp", "timezone", "visible", "exam4_visible", "extra", "empty", "duplicate", "incomplete"])
 def test_invalid_state_is_rejected(tmp_path, state, change):
     if change == "timestamp":
         state["collected_at"] = "bad"
@@ -39,6 +39,8 @@ def test_invalid_state_is_rejected(tmp_path, state, change):
         state["collected_at"] = "2026-10-27T12:00:00"
     elif change == "visible":
         state["visible"] = 1
+    elif change == 'exam4_visible':
+        state['exam4_visible'] = 'false'
     elif change == "extra":
         state["extra"] = True
     elif change == "empty":
@@ -104,7 +106,7 @@ def test_cli_writes_desired_state_before_publication(tmp_path, monkeypatch, stat
     monkeypatch.setattr(sys, "argv", ["switch", "on", str(state_path), str(output), "--lock-file", str(tmp_path / "private" / "refresh.lock")])
     def failed_publication(records, directory, **kwargs):
         assert load_publication_state(state_path)["visible"] is True
-        assert kwargs == {"retain_previous": False, "exam3_visible": False, "exam_retry_visible": False}
+        assert kwargs == {"retain_previous": False, "exam3_visible": False, "exam_retry_visible": False, "exam4_visible": False}
         raise OSError("fake publication failure")
     monkeypatch.setattr(switch, "write_simple_release", failed_publication)
     with pytest.raises(SystemExit):

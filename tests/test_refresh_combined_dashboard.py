@@ -71,12 +71,13 @@ def test_service_allows_google_students_missing_from_gradescope():
     assert "--maximum-missing-gradescope-students" not in unit
 
 
-def test_service_imports_both_exams_from_export_caches():
+def test_service_imports_local_exams_from_export_caches():
     from pathlib import Path
     unit = Path("deployment/orie4580-checkoffs.service").read_text()
     command = next(line for line in unit.splitlines() if line.startswith("ExecStart="))
     assert "--local-grades /var/cache/examiner-exports " in command
     assert "--local-grades /var/cache/examinator-dashboard/exam_retry/exports " in command
+    assert "--local-grades /var/cache/examinator-dashboard/exam_04/exports " in command
     assert "--local-grade-pdfs /var/cache/examiner-exports /var/lib/examiner/exam_03/pdfs " in command
 
 

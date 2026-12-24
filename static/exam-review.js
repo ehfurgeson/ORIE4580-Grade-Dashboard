@@ -1,10 +1,12 @@
 /* Shared local exam renderer and dashboard adapter. Student files stay in their protected directory. */
 (() => {
   'use strict';
-  // Both exams share one export format; a file's `exam` picks its settings.
+  // Local exams share one export format; a file's `exam` picks its settings.
   const exams = {
-    3: {exam: 3, name: 'Exam 3', mark: 'exam3', standards: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S6', 'S7', 'S7']},
-    retry: {exam: 'retry', name: 'Exam Retry', mark: 'examretry', standards: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7']},
+    3: {exam: 3, name: 'Exam 3', mark: 'exam3', shiny: ['q9'], standards: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S6', 'S7', 'S7']},
+    retry: {exam: 'retry', name: 'Exam Retry', mark: 'examretry', shiny: [], standards: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7']},
+    4: {exam: 4, name: 'Exam 4', mark: 'exam4', shiny: ['q10', 'q11', 'q12', 'q13'],
+      standards: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S1', 'S3', 'S4', 'S6']},
   };
   const make = (tag, text) => {
     const node = document.createElement(tag);
@@ -99,12 +101,13 @@
   function styled(tag, className, text) {
     const node = make(tag, text); node.className = className; return node;
   }
-  function earnedKind(question) {
-    if (question.normal_credit !== 'met') return null;
-    return question.credit_kind === 'shiny_purple' || question.id === 'q9' || question.shiny_credit === 'met' ? 'shiny_purple' : 'purple';
+  function questionKind(config, id, question) {
+    if (config.shiny.includes(id) || question?.credit_kind === 'shiny_purple' ||
+        (question?.normal_credit === 'met' && question.shiny_credit === 'met')) return 'shiny_purple';
+    return 'purple';
   }
-  function mark(question, large = false) {
-    const kind = earnedKind(question);
+  function mark(config, question) {
+    const kind = question.normal_credit === 'met' ? questionKind(config, question.id, question) : null;
     const node = styled('span', kind ? `checkmark ${kind} earned` : 'checkmark empty-box', kind === 'shiny_purple' ? '✦' : kind ? '✓' : '–');
     node.setAttribute('role', 'img');
     node.setAttribute('aria-label', kind === 'shiny_purple' ? 'Shiny purple checkmark earned' : kind ? 'Purple checkmark earned' : labels[question.normal_credit]);
@@ -166,16 +169,15 @@
   }
 
   function render(data, root = document.querySelector('#review'), prefix = '', pdfUrl = null) {
+    validate(data);
     const config = exams[data.exam];
-    if (data.schema_version !== 1 || !config || !Array.isArray(data.questions)) throw new Error('Expected a supported student exam export (version 1).');
     const fragment = document.createDocumentFragment();
     const nav = styled('nav', 'exam-nav'); nav.setAttribute('aria-label', 'Exam questions');
     const questions = [...data.questions].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
     for (const question of questions) {
-      if (!/^q[1-9]$/.test(question.id)) throw new Error('Invalid question identifier.');
       const link = make('a'); link.href = `#${prefix}${question.id}`;
       link.addEventListener('click', () => openQuestion(root, question.id, prefix));
-      link.append(make('span', question.id.toUpperCase()), mark(question)); nav.append(link);
+      link.append(make('span', question.id.toUpperCase()), mark(config, question)); nav.append(link);
     }
     fragment.append(nav);
     if (pdfUrl) { const tools = styled('div', 'review-tools'); tools.append(pdfButton(pdfUrl, 'Open exam PDF')); fragment.append(tools); }
@@ -184,12 +186,18 @@
       section.open = false;
       const body = styled('div', 'question-body');
       const heading = styled('summary', 'question-heading'), award = styled('div', 'question-award');
-      award.append(styled('span', 'standard-id', question.standard || config.name), mark(question, true));
+      award.append(styled('span', 'standard-id', config.standards[Number(question.id.slice(1)) - 1]), mark(config, question));
       const title = styled('div', 'question-title');
       const line = styled('div', 'question-title-line'); line.append(make('h2', `${question.id.toUpperCase()} · ${question.title}`));
       const badges = styled('div', 'question-statuses');
       badges.append(styled('span', `outcome ${question.normal_credit}`, `${question.shiny_credit != null ? 'Main part: ' : ''}${labels[question.normal_credit] || 'Not checked'}`));
       if (question.shiny_credit != null) badges.append(styled('span', `outcome ${question.shiny_credit}`, `Shiny part: ${labels[question.shiny_credit] || 'Not checked'}`));
+      if (question.comment?.trim()) {
+        badges.append(styled('span', 'outcome feedback-badge', 'Feedback'));
+        const feedback = styled('div', 'question-feedback');
+        feedback.append(make('strong', 'Grader feedback'), make('p', question.comment));
+        body.append(feedback);
+      }
       const toggle = styled('span', 'question-toggle');
       toggle.append(styled('span', 'when-closed', '▸ Show details'), styled('span', 'when-open', '▾ Hide details'));
       line.append(badges); title.append(line, toggle); heading.append(award, title); section.append(heading);
@@ -211,8 +219,11 @@
         }
       }
       for (const image of images.filter(image => !used.has(image))) body.append(scanFigure(image, pdfUrl));
-      const summaries = styled('div', question.id === 'q7' ? 'process-summary' : '');
+      const summaries = styled('div', data.exam === 3 && question.id === 'q7' ? 'process-summary' : '');
       for (const part of question.parts) {
+        // Exam 4 code exports repeat the question result without separate output.
+        if (data.exam === 4 && question.answers.some(answer => answer.format === 'pseudocode') &&
+            !part.plots?.length && !part.message && part.outcome === question.normal_credit) continue;
         const selectedPlots = summaryPlots(part);
         const oldSummary = summaryOrder[part.label] && part.plots?.some(plot => !plot.id);
         const hasOutcome = Object.hasOwn(labels, part.outcome);
@@ -241,11 +252,15 @@
   }
   function validate(data, exam) {
     const config = exams[data?.exam];
-    if (!data || data.schema_version !== 1 || !config || (exam !== undefined && data.exam !== exam) || !Array.isArray(data.questions)) throw new Error('Expected a supported student exam export (version 1).');
+    if (!data || data.schema_version !== 1 || !config || config.exam !== data.exam || (exam !== undefined && data.exam !== exam) || !Array.isArray(data.questions)) throw new Error('Expected a supported student exam export (version 1).');
     const standards = config.standards;
     const seen = new Set();
     for (const question of data.questions) {
-      if (!/^q[1-9]$/.test(question.id) || seen.has(question.id) || typeof question.title !== 'string' ||
+      if (!question || typeof question.id !== 'string' || !/^q[1-9]\d*$/.test(question.id) ||
+          Number(question.id.slice(1)) > standards.length || seen.has(question.id) || typeof question.title !== 'string' ||
+          (Object.hasOwn(question, 'comment') && typeof question.comment !== 'string') ||
+          (data.exam === 4 && (question.shiny_credit != null ||
+            (question.credit_kind != null && question.credit_kind !== questionKind(config, question.id)))) ||
           !Object.hasOwn(labels, question.normal_credit) || (question.shiny_credit != null && !Object.hasOwn(labels, question.shiny_credit)) ||
           !Array.isArray(question.answers) || !Array.isArray(question.parts) ||
           (question.credit_kind != null && !['purple', 'shiny_purple'].includes(question.credit_kind)) ||
@@ -274,7 +289,7 @@
         const id = `q${index + 1}`, question = questions.get(id);
         const outcome = question?.normal_credit || 'not_checked';
         const status = outcome === 'met' ? 'complete' : outcome === 'not_checked' ? 'not_graded' : 'incomplete';
-        const kind = question ? (earnedKind(question) || question.credit_kind || (id === 'q9' ? 'shiny_purple' : 'purple')) : id === 'q9' ? 'shiny_purple' : 'purple';
+        const kind = questionKind(config, id, question);
         marks.push({id: `${config.mark}-${id}`, label: `${config.name} · Question ${index + 1}`, kind, status,
           requirements: [{id: 'exam_score', source: 'examiner', label: config.name, status, outcome}]});
       });
@@ -303,7 +318,7 @@
         if (!exam) { status.textContent = `${config.name} is not available.`; return; }
         const root = document.querySelector('#review');
         render(exam, root, '', page.dataset?.pdf || 'exam3.pdf'); status.textContent = '';
-        if (/^#q[1-9]$/.test(location.hash)) {
+        if (exam.questions.some(question => location.hash === `#${question.id}`)) {
           openQuestion(root, location.hash.slice(1));
           root.querySelector(location.hash)?.scrollIntoView();
         }
@@ -321,7 +336,7 @@
       const file = event.target.files[0]; if (!file) return;
       const text = await file.text();
       if (revision !== selection) return;
-      render(validate(JSON.parse(text))); status.textContent = '';
+      render(JSON.parse(text)); status.textContent = '';
     } catch (error) { if (revision === selection) status.textContent = error.message; }
   });
 })();

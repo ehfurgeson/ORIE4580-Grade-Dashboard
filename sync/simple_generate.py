@@ -14,7 +14,7 @@ from .simple_checkoffs import NETID_PATTERN
 from .standards import STANDARDS
 from .staff_roster import load_staff_roster
 from .examiner_exports import merge_review
-from .local_grades import load_local_grades
+from .local_grades import LOCAL_EXAMS, load_local_grades
 
 
 STAFF_USERS = (
@@ -62,8 +62,10 @@ Options -Indexes
 # Deny the actual files, including guessed URLs; collecting them is still allowed.
 EXAM3_HIDDEN_RULE = '\n<FilesMatch "^exam3\\.(json|pdf)$">\n    Require all denied\n</FilesMatch>\n'
 EXAM_RETRY_HIDDEN_RULE = EXAM3_HIDDEN_RULE.replace('exam3', 'exam_retry')
+EXAM4_HIDDEN_RULE = EXAM3_HIDDEN_RULE.replace('exam3', 'exam4')
 # Each exam review's JSON and its scan; both are preserved across rebuilds.
-REVIEW_PDFS = {'exam3.json': 'exam3.pdf', 'exam_retry.json': 'exam_retry.pdf'}
+REVIEW_PDFS = {f'{stem}.json': f'{stem}.pdf' for stem, _ in LOCAL_EXAMS.values()}
+
 
 def render_staff_index(netids: list[str]) -> str:
     """Render a protected staff index from validated canonical NetIDs."""
@@ -114,6 +116,7 @@ def render_staff_index(netids: list[str]) -> str:
         <a data-page="dashboard" aria-disabled="true">Dashboard</a>
         <a data-page="exam3" aria-disabled="true" title="Open a student dashboard to view Exam 3">Exam 3</a>
         <a data-page="exam_retry" aria-disabled="true" title="Open a student dashboard to view Exam Retry">Exam Retry</a>
+        <a data-page="exam4" aria-disabled="true" title="Open a student dashboard to view Exam 4">Exam 4</a>
         <a data-page="calculator" href="../grade_calculator/">Grade calculator</a>
       </nav>
     </header>
@@ -203,7 +206,7 @@ def update_authorization_files(output_dir: str | Path) -> list[Path]:
     for student_dir in student_dirs:
         path = student_dir / ".htaccess"
         existing = path.read_text()
-        hidden_rules = ''.join(rule for rule in (EXAM3_HIDDEN_RULE, EXAM_RETRY_HIDDEN_RULE) if rule in existing)
+        hidden_rules = ''.join(rule for rule in (EXAM3_HIDDEN_RULE, EXAM_RETRY_HIDDEN_RULE, EXAM4_HIDDEN_RULE) if rule in existing)
         _replace_text_atomic(path, HTACCESS_TEMPLATE.format(netid=student_dir.name) + hidden_rules)
         written.append(path)
     _replace_text_atomic(
@@ -279,6 +282,7 @@ def write_simple_release(
     examiner_exports: str | Path | None = None,
     exam3_visible: bool = False,
     exam_retry_visible: bool = False,
+    exam4_visible: bool = False,
     local_grades: str | Path | None = None,
     local_grade_sources: dict[Path, Path] | None = None,
     examiner_pdfs: str | Path | None = None,
@@ -339,12 +343,11 @@ def write_simple_release(
             pdf_sources[next(iter(documents))] = _exam_pdfs(pdf_root)
 
     template = Path(template_path).read_text(encoding="utf-8")
-    exam_template = (Path(__file__).resolve().parents[1] / "templates" / "exam3_student_review.html").read_text(encoding="utf-8")
-    # Exam Retry's page is Exam 3's, pointed at its own files.
-    retry_template = (exam_template.replace('data-exam="3"', 'data-exam="retry"')
-                      .replace('exam3.json', 'exam_retry.json').replace('exam3.pdf', 'exam_retry.pdf')
-                      .replace('<title>Exam 3', '<title>Exam Retry')
-                      .replace('<h1>Exam 3</h1>', '<h1>Exam Retry</h1>'))
+    review_template = (Path(__file__).resolve().parents[1] / 'templates' / 'exam_student_review.html').read_text(encoding='utf-8')
+    review_pages = {
+        stem: review_template.format(exam=exam, stem=stem, title=title)
+        for exam, (stem, title) in LOCAL_EXAMS.items()
+    }
     output = Path(output_dir)
     output.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{output.name}-staging-", dir=output.parent))
@@ -372,14 +375,16 @@ def write_simple_release(
                                    replace=legacy, require_pdf=examiner_pdfs is not None,
                                    refresh_pdf=refresh_examiner_pdfs)
             (student_dir / "index.html").write_text(template, encoding="utf-8")
-            for exam_dir, page in ((student_dir / "exam3", exam_template), (student_dir / "exam_retry", retry_template)):
+            for stem, page in review_pages.items():
+                exam_dir = student_dir / stem
                 exam_dir.mkdir(mode=0o750)
                 (exam_dir / "index.html").write_text(page, encoding="utf-8")
                 os.chmod(exam_dir / "index.html", 0o640)
             (student_dir / "checkoffs.json").write_text(_payload(record), encoding="utf-8")
             (student_dir / ".htaccess").write_text(
                 HTACCESS_TEMPLATE.format(netid=netid) + ("" if exam3_visible else EXAM3_HIDDEN_RULE)
-                + ("" if exam_retry_visible else EXAM_RETRY_HIDDEN_RULE), encoding="utf-8"
+                + ("" if exam_retry_visible else EXAM_RETRY_HIDDEN_RULE)
+                + ("" if exam4_visible else EXAM4_HIDDEN_RULE), encoding="utf-8"
             )
             os.chmod(student_dir / "index.html", 0o640)
             os.chmod(student_dir / "checkoffs.json", 0o640)

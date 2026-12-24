@@ -9,18 +9,21 @@
   const dashboard = document.querySelector('#dashboard');
   const endpoint = window.CHECKOFF_DATA_URL || 'checkoffs.json';
 
+  const reviewPages = [
+    {name: 'Exam 3', page: 'exam3', exam: 3},
+    {name: 'Exam Retry', page: 'exam_retry', exam: 'retry'},
+    {name: 'Exam 4', page: 'exam4', exam: 4},
+  ];
   // Optional sources may augment a valid dashboard, but must never replace it
   // with an error. Keep this boundary shared by student and staff views.
   async function loadSupplements(data, base = '') {
     const unavailable = [], absent = new Map();
-    const sources = window.Exam3Review
-      ? [{name: 'Exam 3', file: 'exam3.json', exam: 3, adapter: window.Exam3Review},
-         {name: 'Exam Retry', file: 'exam_retry.json', exam: 'retry', adapter: window.Exam3Review}] : [];
-    for (const source of sources) {
+    const adapter = window.Exam3Review;
+    for (const source of adapter ? reviewPages : []) {
       try {
-        const extra = await source.adapter.load(`${base}${source.file}`, source.exam);
-        if (extra) data = source.adapter.merge(data, extra);
-        else absent.set(source.name, source.adapter.questionStandards?.(source.exam) ?? []);
+        const extra = await adapter.load(`${base}${source.page}.json`, source.exam);
+        if (extra) data = adapter.merge(data, extra);
+        else absent.set(source.name, adapter.questionStandards?.(source.exam) ?? []);
       } catch {
         unavailable.push(source.name);
       }
@@ -251,7 +254,6 @@
     const names = [...new Set([...groups.keys(), ...absent.keys(), ...unavailable])];
     const sortName = name => name === 'Exam Retry' ? 'Exam 3.5' : name;
     names.sort((a, b) => sortName(a).localeCompare(sortName(b), undefined, { numeric: true }));
-    const reviewPages = {'Exam 3': 'exam3/', 'Exam Retry': 'exam_retry/'};
     for (const name of names) {
       const row = make('div', 'assignment-row');
       const heading = make('h3', '', name);
@@ -275,15 +277,15 @@
         overview.append(row);
         continue;
       }
-      if (reviewPages[name]) {
-        const link = make('a', '', name); link.href = reviewPages[name];
+      const review = reviewPages.find(item => item.name === name);
+      if (review) {
+        const link = make('a', '', name); link.href = `${review.page}/`;
         heading.replaceChildren(link);
       }
       const slots = make('div', 'assignment-slots');
-      for (const { mark, standard, allocation } of marks.sort((a, b) => a.question - b.question)) {
+      for (const { mark, standard, allocation, question } of marks.sort((a, b) => a.question - b.question)) {
         const slot = make('a', 'assignment-slot');
-        const reviewPage = mark.id?.startsWith('exam3-q') ? 'exam3/' : mark.id?.startsWith('examretry-q') ? 'exam_retry/' : null;
-        slot.href = reviewPage ? (mark.status === 'not_graded' ? reviewPage : `${reviewPage}#q${mark.id.split('-q')[1]}`) : `#standard-${standard.id}`;
+        slot.href = review ? `${review.page}/${mark.status === 'not_graded' ? '' : '#q' + question}` : `#standard-${standard.id}`;
         const result = mark.status === 'complete' ? allocationLabel(mark, allocation)
           : mark.status === 'not_graded' ? 'Not available yet' : 'Checkmark not earned';
         slot.title = `${mark.label} · ${standard.id}: ${result}`;

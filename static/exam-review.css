@@ -17,6 +17,10 @@
 .outcome.met { color: #137333; border-color: #a8d5b5; background: #edf7ef; }
 .outcome.not_met { color: #a12828; border-color: #e5b2b2; background: #fceeee; }
 .outcome.blank { border-style: dashed; }
+.feedback-badge { color: var(--purple); border-color: #d7c8f1; }
+.question-feedback { margin: .25rem 0 .75rem; padding: .7rem .9rem; border-left: 3px solid var(--purple); background: #f6f3fb; }
+.question-feedback strong { color: var(--purple); font-size: .85rem; }
+.question-feedback p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .25rem 0 0; }
 .answer-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin: 0; padding: .6rem 0; border-bottom: 1px solid #eee; align-items: center; }
 .answer-column { min-width: 0; }
 .math-pair > .answer-column:first-child { display: flex; align-items: baseline; gap: .8rem; }

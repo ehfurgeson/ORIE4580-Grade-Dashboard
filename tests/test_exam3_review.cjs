@@ -122,6 +122,9 @@ test('dedicated page loads metadata and offers correct page links from zoom over
 });
 
 const unavailableReviews = [
+  [4, 'Exam 4', 'exam4', 403],
+  [4, 'Exam 4', 'exam4', 404],
+  [4, 'Exam 4', 'exam4', 500],
   [3, 'Exam 3', 'exam3', 403],
   [3, 'Exam 3', 'exam3', 404],
   ['retry', 'Exam Retry', 'exam_retry', 403],
@@ -194,4 +197,58 @@ test('part badges show math judgments and code judgments without plots', () => {
   assert.deepEqual(math.map(node => node.children[1].textContent), ['Correct', 'Blank', 'Incorrect']);
   const code = rendered.filter(node => node.className === 'part-heading');
   assert.deepEqual(code.map(node => node.children[1].textContent), ['Correct', 'Blank']);
+});
+
+test('Exam 4 review opens Q13, preserves plain-text feedback, and scopes shiny credit to the exam', async () => {
+  const exam = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/exam4/synthetic-student.json')));
+  const nodes = Object.fromEntries(['#exam3-page', '#review', '#status', '#student-netid', '#updated-at']
+    .map(id => [id, new Element(id)]));
+  nodes['#exam3-page'].dataset = {exam: '4', source: '../exam4.json', pdf: '../exam4.pdf'};
+  const all = node => [node, ...node.children.flatMap(all)];
+  const root = nodes['#review'];
+  root.closest = () => null;
+  root.querySelector = selector => all(root).find(node => '#' + node.id === selector);
+  let scrolled;
+  const window = {};
+  const document = {querySelector: id => nodes[id], createDocumentFragment: () => new Element('fragment'),
+    createElement(tag) {
+      const node = new Element(tag);
+      node.scrollIntoView = () => { scrolled = node.id; };
+      return node;
+    }};
+  exam.questions[3].comment += '\n<strong>Plain text</strong>';
+  const feedback = exam.questions[3].comment;
+  exam.questions.reverse();
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../static/exam-review.js'), 'utf8'), {
+    window, document, location: {hash: '#q13'}, fetch: async url => ({ok: true,
+      json: async () => url === '../exam4.json' ? exam : {student: {netid: 'abc123'}}})
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nodes['#status'].textContent, '');
+  assert.equal(scrolled, 'q13');
+  assert.equal(root.querySelector('#q13').open, true);
+  assert.equal(root.querySelector('#q11').open, false);
+  const rendered = all(root);
+  assert.ok(rendered.some(node => node.href === '../exam4.pdf'));
+  assert.deepEqual(rendered.filter(node => node.tag === 'details').map(node => node.id), ['q8','q9','q10','q11','q13']);
+  assert.deepEqual(rendered.filter(node => node.className === 'question-award').map(node => node.children[1].textContent),
+    ['✓', '✓', '–', '–', '✦']);
+  assert.deepEqual(rendered.filter(node => node.className === 'question-feedback').map(node => node.children[1].textContent), [feedback]);
+  assert.equal(rendered.filter(node => node.textContent === 'Feedback').length, 1);
+  assert.ok(!rendered.some(node => /Code output/.test(node.textContent)));
+
+  const api = window.Exam3Review;
+  const catalog = {standards: Array.from({length: 9}, (_, i) => ({id: 'S' + (i+1), checkmarks: []}))};
+  const marks = api.merge(api.merge(catalog, exam), exam).standards.flatMap(s => s.checkmarks);
+  assert.equal(marks.length, 13);
+  assert.equal(marks.find(m => m.id === 'exam4-q9').kind, 'purple');
+  assert.equal(marks.find(m => m.id === 'exam4-q10').status, 'incomplete');
+  assert.equal(marks.find(m => m.id === 'exam4-q12').status, 'not_graded');
+  assert.equal(marks.find(m => m.id === 'exam4-q12').kind, 'shiny_purple');
+  assert.equal(marks.find(m => m.id === 'exam4-q13').kind, 'shiny_purple');
+  for (const changes of [{id: 'q14'}, {id: 'q01'}, {standard: 'S7'}, {comment: {}}, {credit_kind: 'purple'}]) {
+    assert.throws(() => api.validate({...exam, questions: [{...exam.questions[0], ...changes}]}), /Invalid Exam 4/);
+  }
+  assert.throws(() => api.validate({...exam, exam: 3}), /Invalid Exam 3/);
+  assert.throws(() => api.validate({...exam, exam: 'retry'}), /Invalid Exam Retry/);
 });

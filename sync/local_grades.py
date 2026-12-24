@@ -7,9 +7,16 @@ from pathlib import Path
 
 from .examiner_exports import load_reviews
 
-# Examinator's Exam Retry export is Examiner's Exam 3 format with exam 'retry'.
-ADAPTERS = {(1, 3): ('exam3.json', load_reviews),
-            (1, 'retry'): ('exam_retry.json', partial(load_reviews, exam='retry'))}
+# Export exam key -> (protected filename stem, display name).
+LOCAL_EXAMS = {
+    3: ('exam3', "Exam 3"),
+    'retry': ('exam_retry', "Exam Retry"),
+    4: ('exam4', "Exam 4"),
+}
+ADAPTERS = {
+    (1, exam): (f'{stem}.json', partial(load_reviews, exam=exam))
+    for exam, (stem, _) in LOCAL_EXAMS.items()
+}
 
 
 def local_format(root: Path, *, allow_empty_exam3=False, optional=False) -> tuple | None:

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 function run(path, root, {staffIndex = false, status = 403, redirected = false, examStatuses = {}} = {}) {
   const makeLink = () => ({dataset: {}, removeAttribute(name) { delete this[name]; }, setAttribute(name, value) { this[name] = value; }});
-  const order = ['dashboard', 'exam3', 'exam_retry', 'calculator'];
+  const order = ['dashboard', 'exam3', 'exam_retry', 'exam4', 'calculator'];
   const links = Object.fromEntries(order.map(key => [key, makeLink()]));
   const nav = {dataset: {root}, querySelector: selector => links[selector.match(/"(.*?)"/)[1]],
     prepend: link => { order.unshift(link.dataset.page); links[link.dataset.page] = link; }};
@@ -24,12 +24,14 @@ function run(path, root, {staffIndex = false, status = 403, redirected = false, 
   return {links, order, requests};
 }
 test('navigation preserves the student across exam and calculator pages', async () => {
-  for (const [path, root] of [['/course/students/abc123/', '../../'], ['/course/students/abc123/exam3/', '../../../'], ['/course/students/abc123/exam_retry/', '../../../'], ['/course/grade_calculator/?student=abc123', '../']]) {
+  for (const [path, root] of [['/course/students/abc123/', '../../'], ['/course/students/abc123/exam3/', '../../../'], ['/course/students/abc123/exam_retry/', '../../../'], ['/course/students/abc123/exam4/', '../../../'], ['/course/grade_calculator/?student=abc123', '../']]) {
     const {links} = run(path, root);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(links.dashboard.href, 'https://example.org/course/students/abc123/');
     assert.equal(links.exam3.href, 'https://example.org/course/students/abc123/exam3/');
     assert.equal(links.exam_retry.href, 'https://example.org/course/students/abc123/exam_retry/');
+    assert.equal(links.exam4.href, 'https://example.org/course/students/abc123/exam4/');
+    if (path.endsWith('/exam4/')) assert.equal(links.exam4['aria-current'], 'page');
     if (path.endsWith('/exam_retry/')) assert.equal(links.exam_retry['aria-current'], 'page');
     assert.equal(links.calculator.href, 'https://example.org/course/grade_calculator/?student=abc123');
   }
@@ -51,34 +53,36 @@ test('staff index shows its Index link with disabled exam links even with a stud
   assert.equal(links.exam_retry.href, undefined);
   assert.equal(links.index['aria-current'], 'page');
   assert.equal(links.index.href, 'https://example.org/course/students/');
-  assert.deepEqual(order, ['index', 'dashboard', 'exam3', 'exam_retry', 'calculator']);
+  assert.deepEqual(order, ['index', 'dashboard', 'exam3', 'exam_retry', 'exam4', 'calculator']);
   assert.equal(requests.length, 0);
 });
 
 test('student dashboard, exam review, and calculator add Index for staff sessions', async () => {
-  for (const [path, root] of [['/course/students/abc123/', '../../'], ['/course/students/abc123/exam_retry/', '../../../'], ['/course/grade_calculator/', '../']]) {
+  for (const [path, root] of [['/course/students/abc123/', '../../'], ['/course/students/abc123/exam_retry/', '../../../'], ['/course/students/abc123/exam4/', '../../../'], ['/course/grade_calculator/', '../']]) {
     const {links, order, requests} = run(path, root, {status: 200});
     await new Promise(resolve => setImmediate(resolve));
     const expectedFiles = path.includes('/students/abc123/')
-      ? ['students/abc123/exam3.json', 'students/abc123/exam_retry.json'] : [];
+      ? ['students/abc123/exam3.json', 'students/abc123/exam_retry.json', 'students/abc123/exam4.json'] : [];
     assert.deepEqual(requests, [...expectedFiles, 'students/'].map(file => ({
       href: `https://example.org/course/${file}`, method: 'HEAD',
       credentials: 'same-origin', cache: 'no-store', redirect: 'error'
     })));
     assert.equal(links.index.href, 'https://example.org/course/students/');
     assert.equal(links.index.textContent, 'Index');
-    assert.deepEqual(order, ['index', 'dashboard', 'exam3', 'exam_retry', 'calculator']);
+    assert.deepEqual(order, ['index', 'dashboard', 'exam3', 'exam_retry', 'exam4', 'calculator']);
   }
 });
 
 test('missing or hidden exams stay disabled even for staff', async () => {
   for (const status of [403, 404]) {
     const {links} = run('/course/students/abc123/exam_retry/', '../../../', {
-      status: 200, examStatuses: {'exam_retry.json': status}
+      status: 200, examStatuses: {'exam_retry.json': status, 'exam4.json': status}
     });
     assert.equal(links.exam_retry.href, undefined, 'Disabled while the access check is pending');
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(links.exam_retry['aria-disabled'], 'true');
+    assert.equal(links.exam4['aria-disabled'], 'true');
+    assert.equal(links.exam4.href, undefined);
     assert.equal(links.exam_retry.href, undefined);
     assert.equal(links.exam3.href, 'https://example.org/course/students/abc123/exam3/');
     assert.equal(links.index.href, 'https://example.org/course/students/');

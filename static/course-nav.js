@@ -4,7 +4,7 @@
   if (!nav) return;
   const root = new URL(nav.dataset.root, location.href);
   const onStaffIndex = Boolean(document.querySelector('#staff-index'));
-  const pathMatch = location.pathname.match(/\/students\/([a-z]{2,3}[0-9]+)\/(?:(exam3|exam_retry)\/)?(?:index\.html)?$/);
+  const pathMatch = location.pathname.match(/\/students\/([a-z]{2,3}[0-9]+)\/(?:(exam3|exam_retry|exam4)\/)?(?:index\.html)?$/);
   const candidate = pathMatch?.[1] || new URLSearchParams(location.search).get('student');
   const student = !onStaffIndex && /^[a-z]{2,3}[0-9]+$/.test(candidate || '') ? candidate : null;
 
@@ -23,7 +23,7 @@
     dashboard.href = studentDashboard.href;
     dashboard.removeAttribute('aria-disabled');
     nav.querySelector('[data-page="calculator"]').href = new URL(`grade_calculator/?student=${student}`, root).href;
-    for (const page of ['exam3', 'exam_retry']) {
+    for (const page of ['exam3', 'exam_retry', 'exam4']) {
       const exam = nav.querySelector(`[data-page="${page}"]`);
       if (!exam) continue;
       exam.removeAttribute('href');

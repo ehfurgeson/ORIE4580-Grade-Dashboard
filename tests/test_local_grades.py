@@ -113,7 +113,7 @@ def test_manifest_selects_adapter_and_rejects_unknown_exam(tmp_path):
     assert set(load_local_grades(tmp_path, {'abc123'})) == {'exam3.json'}
     manifest = folder / 'manifest.json'
     value = json.loads(manifest.read_text())
-    value['exam'] = 4
+    value['exam'] = 5
     manifest.write_text(json.dumps(value))
     with pytest.raises(ValueError, match='Unsupported'):
         load_local_grades(tmp_path, {'abc123'})
@@ -170,3 +170,62 @@ def test_exam_retry_imports_beside_exam3_and_is_hidden_until_released(tmp_path, 
     set_exam_retry_visibility.main()
     update_authorization_files(output)
     assert EXAM_RETRY_HIDDEN_RULE not in (student / '.htaccess').read_text()
+
+
+def test_exam4_hidden_import_release_and_regrade(tmp_path, monkeypatch):
+    from pathlib import Path
+    from scripts import set_exam2_visibility, set_exam4_visibility
+    from sync.exam_publication import load_publication_state, review_visibility
+    from sync.simple_generate import EXAM4_HIDDEN_RULE
+
+    source, state, output, lock, netid = setup(tmp_path, monkeypatch, visible=True)
+    pull_local_grades.main()
+    student = output / netid
+    previous = (student / 'exam3.json').read_bytes()
+    exam4 = tmp_path / 'exam_04' / 'exports'
+    fixture = json.loads(Path('fixtures/exam4/synthetic-student.json').read_text())
+    questions = fixture['questions']
+    batch(exam4, exam=4, questions=questions, email=f'{netid}@cornell.edu')
+    pdfs = exam4.parent / 'pdfs'
+    pdfs.mkdir()
+    (pdfs / '123.pdf').write_bytes(b'%PDF-1.4 Exam 4')
+    args = ['pull_local_grades', str(exam4), '--state', str(state), '--output', str(output),
+            '--lock-file', str(lock), '--require-hidden']
+    monkeypatch.setattr(sys, 'argv', args)
+    pull_local_grades.main()
+    assert (student / 'exam3.json').read_bytes() == previous
+    assert (student / 'exam4.pdf').read_bytes() == b'%PDF-1.4 Exam 4'
+    document = json.loads((student / 'exam4.json').read_text())
+    assert document['exam'] == 4 and document['questions'] == questions
+    page = (student / 'exam4' / 'index.html').read_text()
+    assert '<h1>Exam 4</h1>' in page and 'data-exam="4" data-source="../exam4.json"' in page
+    assert 'data-pdf="../exam4.pdf"' in page
+    assert questions[3]['comment'] not in page
+    assert 'data-page="exam4"' in (student / 'index.html').read_text()
+    assert 'exam4-q' not in (student / 'checkoffs.json').read_text()
+    update_authorization_files(output)
+    rules = (student / '.htaccess').read_text()
+    assert EXAM4_HIDDEN_RULE in rules and EXAM_RETRY_HIDDEN_RULE in rules and EXAM3_HIDDEN_RULE not in rules
+
+    def switch(module, mode):
+        monkeypatch.setattr(sys, 'argv', ['switch', mode, str(state), str(output), '--lock-file', str(lock)])
+        module.main()
+
+    switch(set_exam4_visibility, 'on')
+    switch(set_exam2_visibility, 'on')
+    saved = load_publication_state(state)
+    assert saved['exam4_visible'] and saved['exam3_visible'] and saved['visible']
+    monkeypatch.setattr(sys, 'argv', args)
+    with pytest.raises(SystemExit):
+        pull_local_grades.main()
+
+    correction = {**questions[3], 'normal_credit': 'met', 'comment': "Regraded."}
+    batch(exam4, 2, exam=4, questions=[correction], email=f'{netid}@cornell.edu')
+    write_simple_release(saved['records'], output, local_grade_sources={exam4: pdfs, source: tmp_path / 'pdfs'},
+                         **review_visibility(saved))
+    assert json.loads((student / 'exam4.json').read_text())['questions'] == [*questions[:3], correction, questions[4]]
+    assert EXAM4_HIDDEN_RULE not in (student / '.htaccess').read_text()
+    switch(set_exam4_visibility, 'off')
+    assert EXAM4_HIDDEN_RULE in (student / '.htaccess').read_text()
+    assert (student / 'exam4.pdf').is_file()
+    assert (student / 'exam3.json').read_bytes() == previous

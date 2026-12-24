@@ -427,6 +427,15 @@ Run `python -m pytest -q && zola check` before sharing or deploying changes.
 
 ## Local exam reviews
 
+Exam 4 uses the same version 1 review format. Q1–9 award ordinary purple
+marks for S1–S9, with Q8 and Q9 sharing the S8/9 allocation on student pages.
+Q10–13 award shiny purple marks for S1, S3, S4, and S6 respectively.
+The exporter records each result in `normal_credit`. Optional grader comments
+appear inside the question, with a feedback badge visible when collapsed.
+Preview [a partial synthetic export](fixtures/exam4/synthetic-student.json)
+in the local viewer. See [Exam 4 staging and release](docs/examiner-publication.md#exam-4-staging-and-release)
+for the hidden import and independent release switch.
+
 Open `static/exam-review.html` and select an individual JSON file produced by
 the exam exporter. The file is read locally in the browser;
 no upload or server is needed. `fixtures/exam3/synthetic-student.json` is an invented
