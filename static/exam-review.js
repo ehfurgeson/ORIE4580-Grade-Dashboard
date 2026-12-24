@@ -168,6 +168,18 @@
     pair.append(parsed, scans); return pair;
   }
 
+  function feedbackText(comment) {
+    const paragraph = make('p');
+    // Pair backticks within a line. Unpaired delimiters stay literal.
+    let offset = 0;
+    for (const match of comment.matchAll(/`([^`\r\n]+)`/g)) {
+      paragraph.append(comment.slice(offset, match.index), make('code', match[1]));
+      offset = match.index + match[0].length;
+    }
+    paragraph.append(comment.slice(offset));
+    return paragraph;
+  }
+
   function render(data, root = document.querySelector('#review'), prefix = '', pdfUrl = null) {
     validate(data);
     const config = exams[data.exam];
@@ -195,7 +207,7 @@
       if (question.comment?.trim()) {
         badges.append(styled('span', 'outcome feedback-badge', 'Feedback'));
         const feedback = styled('div', 'question-feedback');
-        feedback.append(make('strong', 'Grader feedback'), make('p', question.comment));
+        feedback.append(make('strong', 'Grader feedback'), feedbackText(question.comment));
         body.append(feedback);
       }
       const toggle = styled('span', 'question-toggle');

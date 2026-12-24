@@ -5,7 +5,10 @@ const vm = require('node:vm');
 const path = require('node:path');
 class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.textContent = ''; this.attributes = {}; }
-  append(...items) { this.children.push(...items); }
+  append(...items) {
+    this.children.push(...items.map(item => typeof item === 'string'
+      ? {tag: '#text', textContent: item, children: []} : item));
+  }
   replaceChildren(...items) { this.children = items; }
   setAttribute(key, value) { this.attributes[key] = value; }
   showModal() { this.open = true; }
@@ -199,6 +202,35 @@ test('part badges show math judgments and code judgments without plots', () => {
   assert.deepEqual(code.map(node => node.children[1].textContent), ['Correct', 'Blank']);
 });
 
+test('Exam 4 preserves exported titles and renders feedback as text and inline code', () => {
+  const window = {};
+  const document = {querySelector: () => null, createElement: tag => new Element(tag),
+    createDocumentFragment: () => new Element('fragment')};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../static/exam-review.js'), 'utf8'), {window, document});
+  const root = new Element('main');
+  const all = node => [node, ...node.children.flatMap(all)];
+  const question = {normal_credit: 'met', answers: [], parts: []};
+  const comment = 'Try `x < y` or `<em>z</em>`. Stray `here\nThen `f(x)`.';
+  const questions = [
+    {...question, id: 'q1', title: "That's no mouse", comment},
+    {...question, id: 'q13', title: 'The bustling metropolis of Ithaca'}
+  ];
+  const render = exam => {
+    window.Exam3Review.render({schema_version: 1, exam, questions}, root);
+    return all(root).filter(n => n.tag === 'h2').map(n => n.textContent);
+  };
+  assert.deepEqual(render(4), ["Q1 · That's no mouse", 'Q13 · The bustling metropolis of Ithaca']);
+  const feedback = all(root).find(n => n.className === 'question-feedback');
+  assert.deepEqual(all(feedback).filter(n => n.tag === 'code').map(n => n.textContent), ['x < y', '<em>z</em>', 'f(x)']);
+  assert.equal(feedback.children[1].children.map(n => n.textContent).join(''),
+    'Try x < y or <em>z</em>. Stray `here\nThen f(x).');
+  assert.ok(!all(feedback).some(n => n.tag === 'em'));
+  questions[1].title = 'Ithaca, NY — `orders()`!';
+  assert.equal(render(4)[1], 'Q13 · Ithaca, NY — `orders()`!');
+  questions.pop();
+  assert.equal(render('retry')[0], "Q1 · That's no mouse");
+});
+
 test('Exam 4 review opens Q13, preserves plain-text feedback, and scopes shiny credit to the exam', async () => {
   const exam = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/exam4/synthetic-student.json')));
   const nodes = Object.fromEntries(['#exam3-page', '#review', '#status', '#student-netid', '#updated-at']
@@ -233,7 +265,8 @@ test('Exam 4 review opens Q13, preserves plain-text feedback, and scopes shiny c
   assert.deepEqual(rendered.filter(node => node.tag === 'details').map(node => node.id), ['q8','q9','q10','q11','q13']);
   assert.deepEqual(rendered.filter(node => node.className === 'question-award').map(node => node.children[1].textContent),
     ['✓', '✓', '–', '–', '✦']);
-  assert.deepEqual(rendered.filter(node => node.className === 'question-feedback').map(node => node.children[1].textContent), [feedback]);
+  assert.deepEqual(rendered.filter(node => node.className === 'question-feedback')
+    .map(node => node.children[1].children.map(child => child.textContent).join('')), [feedback]);
   assert.equal(rendered.filter(node => node.textContent === 'Feedback').length, 1);
   assert.ok(!rendered.some(node => /Code output/.test(node.textContent)));
 
