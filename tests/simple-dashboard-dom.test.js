@@ -73,7 +73,16 @@ async function run(data, { legacyTemplate = false, examData = undefined, retryDa
     nodes['#exam3-section'] = new Element('details');
     nodes['#exam3-review'] = new Element();
     nodes['#exam3-section'].append(nodes['#exam3-review']);
+    const exam_summaries = {};
+    for (const [key, review] of Object.entries({exam3: examData, exam_retry: retryData, exam4: exam4Data})) {
+      if (review) exam_summaries[key] = review.questions.map(
+        ({id, standard, normal_credit, shiny_credit, credit_kind}) =>
+          ({id, standard, normal_credit, shiny_credit, credit_kind})
+      );
+    }
+    data = {...data, exam_summaries};
   }
+  const requests = [];
   const context = {
     window: {},
     document: {
@@ -91,9 +100,8 @@ async function run(data, { legacyTemplate = false, examData = undefined, retryDa
     },
     location: {hash: ''},
     fetch: async url => {
-      if (url === 'checkoffs.json') return {ok: true, json: async () => data};
-      const review = {'exam3.json': examData, 'exam_retry.json': retryData, 'exam4.json': exam4Data}[url];
-      return review === null ? {ok: false, status: 404} : {ok: true, json: async () => review};
+      requests.push(url);
+      return {ok: true, json: async () => data};
     },
     console,
     setTimeout,
@@ -101,6 +109,7 @@ async function run(data, { legacyTemplate = false, examData = undefined, retryDa
   if (examData !== undefined) vm.runInNewContext(fs.readFileSync("static/exam-review.js", "utf8"), context);
   vm.runInNewContext(source, context, { filename: "simple-dashboard.js" });
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepStrictEqual(requests, ['checkoffs.json'], 'Only the summary loads on a student dashboard');
   return nodes;
 }
 
@@ -161,25 +170,27 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   doc.querySelector = selector => selector === '#staff-index' ? root : null;
   doc.createElement = tag => new Element(tag);
   const win = new Element();
-  if (supplementFailure) win.Exam3Review = {load: async () => { throw new Error('Network failure'); }};
   const requests = [];
   let finishRequest;
   const waiting = new Promise(resolve => { finishRequest = resolve; });
   const data = payload(6, []);
+  data.exam_summaries = {exam3: [{id: 'q2', normal_credit: supplementFailure ? 'invalid' : 'met'}]};
   data.standards = data.standards.slice(0, 2);
   data.standards[0].checkmarks = ['purple', 'purple', 'purple', 'shiny_purple'].map((kind, index) => ({
     kind, status: 'complete', label: `Question ${index}`, requirements: [{
       id: 'exam_score', source: 'gradescope_exam', status: 'complete'
     }]
   }));
-  vm.runInNewContext(source, {
+  const context = {
     window: win, document: doc,
     fetch: async url => {
       requests.push(url);
       await waiting;
       return { ok: !url.includes('xy99'), status: 403, json: async () => data };
     }
-  });
+  };
+  vm.runInNewContext(fs.readFileSync('static/exam-review.js', 'utf8'), context);
+  vm.runInNewContext(source, context);
   assert.strictEqual(requests.length, 0, 'No grade requests before reveal');
   allHeaders[0].children[0].listeners.click();
   assert.strictEqual(body.children[0].dataset.netid, 'xy99', 'NetID descending');
@@ -195,12 +206,13 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false) {
   assert(root.querySelectorAll('.staff-private').every(cell => cell.hidden),
     'Requests finishing after Hide must stay hidden');
   const cells = rows[0].querySelectorAll('.staff-private');
-  assert.strictEqual(cells[0].textContent, '3', 'Two linked purple plus one shiny overflow; extra purple excluded');
-  assert.strictEqual(cells[1].textContent, '2', 'Two unfilled S2 boxes');
+  assert.deepStrictEqual(requests, ['./abc123/checkoffs.json', './xy99/checkoffs.json']);
+  assert.strictEqual(cells[0].textContent, supplementFailure ? '3' : '4', 'Include Exam 3 Q2 and shiny overflow');
+  assert.strictEqual(cells[1].textContent, supplementFailure ? '2' : '1', 'Exam 3 Q2 fills an S2 box');
   assert.match(rows[1].querySelectorAll('.staff-private')[0].textContent, /Unavailable.*403/);
   controls['#toggle-checkmarks'].listeners.click();
   assert.strictEqual(requests.length, supplementFailure ? 4 : 3, 'Failed and partial rows are retried');
-  if (supplementFailure) assert.match(cells[0].children.at(-1).textContent, /Partial results: Exam 3, Exam Retry, Exam 4 unavailable/);
+  if (supplementFailure) assert.match(cells[0].children.at(-1).textContent, /Partial results: Exam 3 unavailable/);
   purpleHeader.children[0].listeners.click();
   assert.strictEqual(purpleHeader.attributes['aria-sort'], 'descending');
   assert.strictEqual(body.children[0].dataset.netid, 'abc123', 'Unavailable stays last');

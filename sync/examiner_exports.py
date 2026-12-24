@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from .simple_checkoffs import NETID_PATTERN
+from .standards import STANDARDS
 
 
 def _read(path: Path, exam=3) -> dict:
@@ -25,6 +26,30 @@ def _timestamp(value):
     if stamp.tzinfo is None:
         raise ValueError("Exam export timestamp needs a timezone")
     return stamp
+
+
+def review_summary(document: dict, exam: int | str, netid: str) -> list[dict[str, str]]:
+    """Project only the credit fields used by the dashboard, including for saved reviews."""
+    student = document.get('student') if isinstance(document, dict) else None
+    email = student.get('email') if isinstance(student, dict) else None
+    if (not isinstance(email, str) or email.lower() != f'{netid}@cornell.edu'
+            or document.get('schema_version') != 1 or document.get('exam') != exam
+            or not isinstance(document.get('questions'), list)):
+        raise ValueError("Saved exam review does not match the student or exam")
+
+    summary = []
+    outcomes = ('met', 'not_met', 'blank', 'not_checked')
+    fields = ('id', 'normal_credit', 'shiny_credit', 'credit_kind', 'standard')
+    for question in document['questions']:
+        if (not isinstance(question, dict) or not isinstance(question.get('id'), str)
+                or not re.fullmatch(r'q[1-9][0-9]*', question['id'])
+                or question.get('normal_credit') not in outcomes
+                or question.get('shiny_credit') not in (None, *outcomes)
+                or question.get('credit_kind') not in (None, 'purple', 'shiny_purple')
+                or question.get('standard') not in (None, *STANDARDS)):
+            raise ValueError("Invalid exam review credit fields")
+        summary.append({key: question[key] for key in fields if question.get(key) is not None})
+    return summary
 
 
 def load_reviews(root: Path, netids: set[str], *, exam=3) -> dict[str, dict]:

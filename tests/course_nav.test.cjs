@@ -2,11 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-function run(path, root, {staffIndex = false, status = 403, redirected = false, examStatuses = {}} = {}) {
+function run(path, root, {staffIndex = false, status = 403, redirected = false, examStatuses = {}, reviews} = {}) {
   const makeLink = () => ({dataset: {}, removeAttribute(name) { delete this[name]; }, setAttribute(name, value) { this[name] = value; }});
   const order = ['dashboard', 'exam3', 'exam_retry', 'exam4', 'calculator'];
   const links = Object.fromEntries(order.map(key => [key, makeLink()]));
-  const nav = {dataset: {root}, querySelector: selector => links[selector.match(/"(.*?)"/)[1]],
+  const nav = {dataset: {root, reviews}, querySelector: selector => links[selector.match(/"(.*?)"/)[1]],
     prepend: link => { order.unshift(link.dataset.page); links[link.dataset.page] = link; }};
   const url = new URL(path, 'https://example.org');
   const requests = [];
@@ -23,6 +23,16 @@ function run(path, root, {staffIndex = false, status = 403, redirected = false, 
   });
   return {links, order, requests};
 }
+test('generated dashboard uses its visible reviews without probing exam JSON', () => {
+  for (const reviews of ['', 'exam3 exam4']) {
+    const {links, requests} = run('/course/students/abc123/', '../../', {reviews});
+    assert.deepEqual(requests.map(r => r.href), ['https://example.org/course/students/']);
+    assert.equal(links.exam_retry.href, undefined);
+    assert.equal(links.exam_retry['aria-disabled'], 'true');
+    assert.equal(links.exam3.href, reviews ? 'https://example.org/course/students/abc123/exam3/' : undefined);
+    assert.equal(links.exam4.href, reviews ? 'https://example.org/course/students/abc123/exam4/' : undefined);
+  }
+});
 test('navigation preserves the student across exam and calculator pages', async () => {
   for (const [path, root] of [['/course/students/abc123/', '../../'], ['/course/students/abc123/exam3/', '../../../'], ['/course/students/abc123/exam_retry/', '../../../'], ['/course/students/abc123/exam4/', '../../../'], ['/course/grade_calculator/?student=abc123', '../']]) {
     const {links} = run(path, root);

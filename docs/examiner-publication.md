@@ -4,6 +4,13 @@ Exam 3, Exam Retry, and Exam 4 use the same import format and publication workfl
 Their caches are private. The dashboard keeps published reviews and full scans
 in its protected student tree.
 
+Every rebuild derives the exam credits in each student's `checkoffs.json` from
+the final merged reviews. Hidden and missing reviews are omitted. Switching an
+exam on or off updates the summaries, navigation and Apache rules together.
+To install the dashboard scripts and regenerate summaries from saved reviews,
+run `sudo sh scripts/rebuild_dashboard.sh` from the server checkout. This keeps
+the existing visibility settings and requires no new exports or remote refresh.
+
 | Exam | Export batches | Source PDFs |
 | --- | --- | --- |
 | Exam 3 | `/var/cache/examiner-exports` | `/var/lib/examiner/exam_03/pdfs` |

@@ -16,14 +16,14 @@
   ];
   // Optional sources may augment a valid dashboard, but must never replace it
   // with an error. Keep this boundary shared by student and staff views.
-  async function loadSupplements(data, base = '') {
+  function applyExamSummaries(data) {
     const unavailable = [], absent = new Map();
     const adapter = window.Exam3Review;
-    for (const source of adapter ? reviewPages : []) {
+    for (const source of reviewPages) {
       try {
-        const extra = await adapter.load(`${base}${source.page}.json`, source.exam);
-        if (extra) data = adapter.merge(data, extra);
-        else absent.set(source.name, adapter.questionStandards?.(source.exam) ?? []);
+        const questions = data.exam_summaries?.[source.page];
+        if (questions !== undefined) data = adapter.mergeSummary(data, source.exam, questions);
+        else if (adapter) absent.set(source.name, adapter.questionStandards(source.exam));
       } catch {
         unavailable.push(source.name);
       }
@@ -581,7 +581,7 @@
                 data.standards.some(standard => !standardIds.includes(standard.id))) {
               throw new Error('The student summary does not match this index.');
             }
-            const result = await loadSupplements(data, `./${row.dataset.netid}/`);
+            const result = applyExamSummaries(data);
             fillRow(row, result.data, updatedAt, result.unavailable);
             if (!result.unavailable.length) loaded.add(row);
           } catch (error) {
@@ -633,9 +633,9 @@
       if (!response.ok) throw new Error(`Request failed (${response.status}).`);
       return response.json();
     })
-    .then(async data => {
+    .then(data => {
       const validated = validatePayload(data);
-      const result = await loadSupplements(data);
+      const result = applyExamSummaries(data);
       render(result, validated.updatedAt, validated.unmappedColumns);
     })
     .catch(error => {

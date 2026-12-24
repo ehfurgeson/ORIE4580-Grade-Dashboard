@@ -49,7 +49,11 @@ def test_offline_import_preserves_grades_visibility_and_state(tmp_path, monkeypa
     monkeypatch.setattr(socket.socket, 'connect', lambda *args: pytest.fail("Unexpected network call"))
     pull_local_grades.main()
     assert state.read_bytes() == old_state
-    assert (student / 'checkoffs.json').read_bytes() == old_grades
+    published = json.loads((student / 'checkoffs.json').read_text())
+    expected = json.loads(old_grades)
+    if visible:
+        expected['exam_summaries'] = {'exam3': [{'id': 'q1', 'normal_credit': 'met'}]}
+    assert published == expected
     document = json.loads((student / 'exam3.json').read_text())
     assert document['published_at'] != json.loads(old_grades)['updated_at']
     assert document['exported_at'] == '2026-11-11T01:00:00Z'
@@ -69,6 +73,7 @@ def test_offline_import_preserves_grades_visibility_and_state(tmp_path, monkeypa
     write_simple_release(visible_records(json.loads(state.read_text())['records'], False), output,
                          exam3_visible=visible)
     assert pdf.stat().st_ino == inode
+    assert json.loads((student / 'checkoffs.json').read_text()) == published
 
 
 @pytest.mark.parametrize('failure', ['visible', 'missing_state', 'invalid_export', 'locked', 'missing_pdf'])
@@ -157,6 +162,7 @@ def test_exam_retry_imports_beside_exam3_and_is_hidden_until_released(tmp_path, 
     assert 'data-exam="retry" data-source="../exam_retry.json"' in retry_page
     htaccess = (student / '.htaccess').read_text()
     assert EXAM_RETRY_HIDDEN_RULE in htaccess and EXAM3_HIDDEN_RULE not in htaccess
+    assert set(json.loads((student / 'checkoffs.json').read_text())['exam_summaries']) == {'exam3'}
     update_authorization_files(output)
     assert (student / '.htaccess').read_text() == htaccess
     # Pulling Exam 3 again keeps the retry's review and scan.
@@ -170,6 +176,8 @@ def test_exam_retry_imports_beside_exam3_and_is_hidden_until_released(tmp_path, 
     set_exam_retry_visibility.main()
     update_authorization_files(output)
     assert EXAM_RETRY_HIDDEN_RULE not in (student / '.htaccess').read_text()
+    assert set(json.loads((student / 'checkoffs.json').read_text())['exam_summaries']) == {'exam3', 'exam_retry'}
+    assert 'data-reviews="exam3 exam_retry"' in (student / 'index.html').read_text()
 
 
 def test_exam4_hidden_import_release_and_regrade(tmp_path, monkeypatch):
@@ -202,7 +210,12 @@ def test_exam4_hidden_import_release_and_regrade(tmp_path, monkeypatch):
     assert 'data-pdf="../exam4.pdf"' in page
     assert questions[3]['comment'] not in page
     assert 'data-page="exam4"' in (student / 'index.html').read_text()
-    assert 'exam4-q' not in (student / 'checkoffs.json').read_text()
+
+    def summaries():
+        return json.loads((student / 'checkoffs.json').read_text())['exam_summaries']
+
+    assert set(summaries()) == {'exam3'}
+    assert 'data-reviews="exam3"' in (student / 'index.html').read_text()
     update_authorization_files(output)
     rules = (student / '.htaccess').read_text()
     assert EXAM4_HIDDEN_RULE in rules and EXAM_RETRY_HIDDEN_RULE in rules and EXAM3_HIDDEN_RULE not in rules
@@ -215,6 +228,11 @@ def test_exam4_hidden_import_release_and_regrade(tmp_path, monkeypatch):
     switch(set_exam2_visibility, 'on')
     saved = load_publication_state(state)
     assert saved['exam4_visible'] and saved['exam3_visible'] and saved['visible']
+    assert set(summaries()) == {'exam3', 'exam4'}
+    assert 'data-reviews="exam3 exam4"' in (student / 'index.html').read_text()
+    fields = ('id', 'standard', 'credit_kind', 'normal_credit')
+    expected = [{key: q[key] for key in fields} for q in questions]
+    assert summaries()['exam4'] == expected
     monkeypatch.setattr(sys, 'argv', args)
     with pytest.raises(SystemExit):
         pull_local_grades.main()
@@ -224,8 +242,12 @@ def test_exam4_hidden_import_release_and_regrade(tmp_path, monkeypatch):
     write_simple_release(saved['records'], output, local_grade_sources={exam4: pdfs, source: tmp_path / 'pdfs'},
                          **review_visibility(saved))
     assert json.loads((student / 'exam4.json').read_text())['questions'] == [*questions[:3], correction, questions[4]]
+    expected[3]['normal_credit'] = 'met'
+    assert summaries()['exam4'] == expected
     assert EXAM4_HIDDEN_RULE not in (student / '.htaccess').read_text()
     switch(set_exam4_visibility, 'off')
+    assert set(summaries()) == {'exam3'}
+    assert 'data-reviews="exam3"' in (student / 'index.html').read_text()
     assert EXAM4_HIDDEN_RULE in (student / '.htaccess').read_text()
     assert (student / 'exam4.pdf').is_file()
     assert (student / 'exam3.json').read_bytes() == previous

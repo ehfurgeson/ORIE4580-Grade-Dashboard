@@ -23,19 +23,27 @@
     dashboard.href = studentDashboard.href;
     dashboard.removeAttribute('aria-disabled');
     nav.querySelector('[data-page="calculator"]').href = new URL(`grade_calculator/?student=${student}`, root).href;
+    // The generated dashboard already knows which reviews this student can open.
+    const reviews = nav.dataset.reviews?.split(' ');
     for (const page of ['exam3', 'exam_retry', 'exam4']) {
       const exam = nav.querySelector(`[data-page="${page}"]`);
       if (!exam) continue;
       exam.removeAttribute('href');
       exam.setAttribute('aria-disabled', 'true');
       exam.setAttribute('title', `${exam.textContent} is not available.`);
-      canAccess(new URL(`${page}.json`, studentDashboard)).then(available => {
-        if (!available) return;
+      function enableReview() {
         exam.href = new URL(`${page}/`, studentDashboard).href;
         exam.removeAttribute('aria-disabled');
         exam.removeAttribute('title');
         if (pathMatch?.[2] === page) exam.setAttribute('aria-current', 'page');
-      });
+      }
+      if (reviews) {
+        if (reviews.includes(page)) enableReview();
+      } else {
+        canAccess(new URL(`${page}.json`, studentDashboard)).then(available => {
+          if (available) enableReview();
+        });
+      }
     }
   } else {
     dashboard.removeAttribute('href');

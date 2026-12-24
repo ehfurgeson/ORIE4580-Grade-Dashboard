@@ -140,13 +140,17 @@ def test_exam3_switch_preserves_exam2_and_blocks_direct_files(tmp_path, monkeypa
     write_simple_release(state['records'], output)
     netid = state['records'][0]['student']['netid']
     student = output / netid
-    (student / 'exam3.json').write_text('{"synthetic": true}')
+    (student / 'exam3.json').write_text(json.dumps({
+        'schema_version': 1, 'exam': 3, 'student': {'email': f'{netid}@cornell.edu'},
+        'questions': [{'id': 'q1', 'normal_credit': 'met'}],
+    }))
     (student / 'exam3.pdf').write_bytes(b'synthetic PDF placeholder')
     monkeypatch.setattr(sys, 'argv', ['switch', 'on' if enabled else 'off', str(state_path), str(output), '--lock-file', str(tmp_path / 'private' / 'refresh.lock')])
     switch.main()
     saved = load_publication_state(state_path)
     assert saved['visible'] is False
     assert saved['exam3_visible'] is enabled
+    assert ('exam_summaries' in json.loads((student / 'checkoffs.json').read_text())) is enabled
     assert (EXAM3_HIDDEN_RULE in (student / '.htaccess').read_text()) is not enabled
     assert (student / 'exam3.json').exists()
     assert (student / 'exam3.pdf').exists()

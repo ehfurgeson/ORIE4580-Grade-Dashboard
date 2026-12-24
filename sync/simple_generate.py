@@ -13,7 +13,7 @@ from .combined_checkoffs import validate_combined_record
 from .simple_checkoffs import NETID_PATTERN
 from .standards import STANDARDS
 from .staff_roster import load_staff_roster
-from .examiner_exports import merge_review
+from .examiner_exports import merge_review, review_summary
 from .local_grades import LOCAL_EXAMS, load_local_grades
 
 
@@ -63,8 +63,6 @@ Options -Indexes
 EXAM3_HIDDEN_RULE = '\n<FilesMatch "^exam3\\.(json|pdf)$">\n    Require all denied\n</FilesMatch>\n'
 EXAM_RETRY_HIDDEN_RULE = EXAM3_HIDDEN_RULE.replace('exam3', 'exam_retry')
 EXAM4_HIDDEN_RULE = EXAM3_HIDDEN_RULE.replace('exam3', 'exam4')
-# Each exam review's JSON and its scan; both are preserved across rebuilds.
-REVIEW_PDFS = {f'{stem}.json': f'{stem}.pdf' for stem, _ in LOCAL_EXAMS.values()}
 
 
 def render_staff_index(netids: list[str]) -> str:
@@ -149,8 +147,8 @@ def render_staff_index(netids: list[str]) -> str:
       <p id="no-students" class="note" hidden>No matching students.</p>
     </section>
   </main>
-  <script src="../exam-review.js" defer></script>
-  <script src="../simple-dashboard.js?v=roster-columns-2" defer></script>
+  <script src="../exam-review.js?v=compact-1" defer></script>
+  <script src="../simple-dashboard.js?v=compact-1" defer></script>
 </body>
 </html>
 """
@@ -239,7 +237,8 @@ def _exam_pdfs(root: Path) -> dict[str, Path]:
 
 def _stage_exam_review(previous: Path, target: Path, review: str, pdf: str,
                        incoming: dict | None, pdf_sources: dict[str, Path], *,
-                       published_at: str, replace: bool, require_pdf: bool, refresh_pdf: bool) -> None:
+                       published_at: str, replace: bool, require_pdf: bool, refresh_pdf: bool) -> dict | None:
+    """Return the final review when already in memory, or copy a retained review as-is."""
     old_review, old_pdf = previous / review, previous / pdf
     for path in (old_review, old_pdf):
         if path.is_symlink() or (path.exists() and (previous.is_symlink() or not path.is_file())):
@@ -271,6 +270,7 @@ def _stage_exam_review(previous: Path, target: Path, review: str, pdf: str,
         target_pdf.chmod(0o640)
     elif require_pdf:
         raise ValueError(f"Missing exam PDF for submission {identifier}")
+    return document
 
 
 def write_simple_release(
@@ -348,6 +348,12 @@ def write_simple_release(
         stem: review_template.format(exam=exam, stem=stem, title=title)
         for exam, (stem, title) in LOCAL_EXAMS.items()
     }
+    # Use the same visibility decision for direct files, navigation and checkoffs.
+    hidden_rules = {
+        3: '' if exam3_visible else EXAM3_HIDDEN_RULE,
+        'retry': '' if exam_retry_visible else EXAM_RETRY_HIDDEN_RULE,
+        4: '' if exam4_visible else EXAM4_HIDDEN_RULE,
+    }
     output = Path(output_dir)
     output.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{output.name}-staging-", dir=output.parent))
@@ -366,25 +372,34 @@ def write_simple_release(
             netid = record["student"]["netid"]
             student_dir = staging / netid
             student_dir.mkdir(mode=0o750)
-            for review, pdf in REVIEW_PDFS.items():
+            summaries = {}
+            for exam, (stem, _) in LOCAL_EXAMS.items():
+                review = f'{stem}.json'
                 incoming = local_documents.get(review, {}).get(netid)
                 if legacy and review in local_documents and incoming is None:
                     continue
-                _stage_exam_review(output / netid, student_dir, review, pdf, incoming,
-                                   pdf_sources.get(review, {}), published_at=local_imported_at or record['updated_at'],
-                                   replace=legacy, require_pdf=examiner_pdfs is not None,
-                                   refresh_pdf=refresh_examiner_pdfs)
-            (student_dir / "index.html").write_text(template, encoding="utf-8")
+                document = _stage_exam_review(
+                    output / netid, student_dir, review, f'{stem}.pdf', incoming,
+                    pdf_sources.get(review, {}), published_at=local_imported_at or record['updated_at'],
+                    replace=legacy, require_pdf=examiner_pdfs is not None, refresh_pdf=refresh_examiner_pdfs,
+                )
+                if not hidden_rules[exam] and (student_dir / review).is_file():
+                    if document is None:
+                        document = json.loads((student_dir / review).read_text(encoding='utf-8'))
+                    summaries[stem] = review_summary(document, exam, netid)
+            available = ' '.join(summaries)
+            dashboard = template.replace('data-reviews=""', f'data-reviews="{available}"')
+            (student_dir / "index.html").write_text(dashboard, encoding="utf-8")
             for stem, page in review_pages.items():
                 exam_dir = student_dir / stem
                 exam_dir.mkdir(mode=0o750)
                 (exam_dir / "index.html").write_text(page, encoding="utf-8")
                 os.chmod(exam_dir / "index.html", 0o640)
-            (student_dir / "checkoffs.json").write_text(_payload(record), encoding="utf-8")
+            public_record = {**record, 'exam_summaries': summaries} if summaries else record
+            payload = json.dumps(public_record, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+            (student_dir / "checkoffs.json").write_text(payload + '\n', encoding="utf-8")
             (student_dir / ".htaccess").write_text(
-                HTACCESS_TEMPLATE.format(netid=netid) + ("" if exam3_visible else EXAM3_HIDDEN_RULE)
-                + ("" if exam_retry_visible else EXAM_RETRY_HIDDEN_RULE)
-                + ("" if exam4_visible else EXAM4_HIDDEN_RULE), encoding="utf-8"
+                HTACCESS_TEMPLATE.format(netid=netid) + ''.join(hidden_rules.values()), encoding="utf-8"
             )
             os.chmod(student_dir / "index.html", 0o640)
             os.chmod(student_dir / "checkoffs.json", 0o640)

@@ -250,23 +250,30 @@
     const outer = root.closest('details'); if (outer) outer.open = true;
     const question = root.querySelector(`#${prefix}${id}`); if (question) question.open = true;
   }
-  function validate(data, exam) {
-    const config = exams[data?.exam];
-    if (!data || data.schema_version !== 1 || !config || config.exam !== data.exam || (exam !== undefined && data.exam !== exam) || !Array.isArray(data.questions)) throw new Error('Expected a supported student exam export (version 1).');
+  function validateCredits(config, questions) {
+    if (!Array.isArray(questions)) throw new Error(`Invalid ${config.name} questions.`);
     const standards = config.standards;
     const seen = new Set();
-    for (const question of data.questions) {
+    for (const question of questions) {
       if (!question || typeof question.id !== 'string' || !/^q[1-9]\d*$/.test(question.id) ||
-          Number(question.id.slice(1)) > standards.length || seen.has(question.id) || typeof question.title !== 'string' ||
-          (Object.hasOwn(question, 'comment') && typeof question.comment !== 'string') ||
-          (data.exam === 4 && (question.shiny_credit != null ||
+          Number(question.id.slice(1)) > standards.length || seen.has(question.id) ||
+          (config.exam === 4 && (question.shiny_credit != null ||
             (question.credit_kind != null && question.credit_kind !== questionKind(config, question.id)))) ||
           !Object.hasOwn(labels, question.normal_credit) || (question.shiny_credit != null && !Object.hasOwn(labels, question.shiny_credit)) ||
-          !Array.isArray(question.answers) || !Array.isArray(question.parts) ||
           (question.credit_kind != null && !['purple', 'shiny_purple'].includes(question.credit_kind)) ||
-          question.answers.some(answer => typeof answer.text !== 'string') ||
           (question.standard != null && question.standard !== standards[Number(question.id.slice(1)) - 1])) throw new Error(`Invalid ${config.name} question.`);
       seen.add(question.id);
+    }
+  }
+  function validate(data, exam) {
+    const config = exams[data?.exam];
+    if (!data || data.schema_version !== 1 || !config || config.exam !== data.exam || (exam !== undefined && data.exam !== exam)) throw new Error('Expected a supported student exam export (version 1).');
+    validateCredits(config, data.questions);
+    for (const question of data.questions) {
+      if (typeof question.title !== 'string' ||
+          (Object.hasOwn(question, 'comment') && typeof question.comment !== 'string') ||
+          !Array.isArray(question.answers) || !Array.isArray(question.parts) ||
+          question.answers.some(answer => typeof answer.text !== 'string')) throw new Error(`Invalid ${config.name} question.`);
     }
     return data;
   }
@@ -280,8 +287,15 @@
   function merge(record, exam) {
     if (!exam) return record;
     validate(exam);
-    const config = exams[exam.exam];
-    const questions = new Map(exam.questions.map(question => [question.id, question]));
+    return mergeCredits(record, exams[exam.exam], exam.questions);
+  }
+  function mergeSummary(record, exam, questions) {
+    const config = exams[exam];
+    validateCredits(config, questions);
+    return mergeCredits(record, config, questions);
+  }
+  function mergeCredits(record, config, credits) {
+    const questions = new Map(credits.map(question => [question.id, question]));
     return {...record, standards: record.standards.map(standard => {
       const marks = standard.checkmarks.filter(mark => !(mark.id || '').startsWith(`${config.mark}-q`));
       config.standards.forEach((standardId, index) => {
@@ -297,7 +311,7 @@
     })};
   }
   // Keep the browser API stable for cached dashboard scripts across asset releases.
-  window.Exam3Review = {render, load, merge, validate, openQuestion,
+  window.Exam3Review = {render, load, merge, mergeSummary, validate, openQuestion,
     questionStandards: exam => exams[exam].standards};
   const page = document.querySelector('#exam3-page');
   if (page) {

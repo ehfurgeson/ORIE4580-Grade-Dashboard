@@ -452,9 +452,12 @@ the updated Examiner to use its curated summary and complete plot labels.
 Exam 3 Q7 plots have explicit IDs supplied by Examiner; the viewer orders those IDs
 without guessing distributions from titles or numeric data. Older Q7 exports
 without IDs show a request to re-export instead of an inferred summary.
-The student dashboard fetches local exam JSON files from the same protected student
-directory as `checkoffs.json`, with same-origin credentials and no-store caching.
-The reviews feed assignment rows, standard allocations, and staff summaries.
+The student dashboard makes one grade request for the protected `checkoffs.json`.
+The staff index makes one such request per student when checkmarks are revealed.
+The publisher adds an optional `exam_summaries` object keyed by `exam3`, `exam_retry`,
+and `exam4` for visible reviews only. It includes question IDs, standards and credit
+decisions for assignment rows, standard allocations and staff totals. Only the
+individual review pages download the full reviews with answers, feedback and images.
 Assignment links open the review page for that exam. Missing or hidden reviews
 show empty boxes in the assignment summary and have disabled navigation tabs.
 Opening a review directly shows that the exam is unavailable. Failed loads name

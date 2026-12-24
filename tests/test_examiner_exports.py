@@ -98,8 +98,50 @@ def test_scheduled_pull_does_not_roll_back_older_published_format(tmp_path):
     del saved['question_exported_at']
     review.write_text(json.dumps(saved))
     shutil.rmtree(newer)
-    write_simple_release(records, output, local_grades=root)
+    write_simple_release(records, output, local_grades=root, exam3_visible=True)
     assert json.loads(review.read_text()) == saved
+    payload = json.loads((review.parent / 'checkoffs.json').read_text())
+    assert payload['exam_summaries'] == {'exam3': [{'id': 'q1', 'normal_credit': 'not_met'}]}
+
+
+def test_only_visible_matched_student_credits_are_published(tmp_path):
+    root, output = tmp_path / 'exports', tmp_path / 'students'
+    credit = {'id': 'q1', 'normal_credit': 'met', 'shiny_credit': 'met', 'standard': 'S1'}
+    batch(root, email='ABC123@cornell.edu', questions=[{
+        **credit, 'images': [{'data': 'scan' * 20000}], 'comment': "Private feedback",
+        'answers': [{'text': "My answer"}], 'parts': [{'plots': []}],
+    }])
+    records = published_records(make_rows())
+    write_simple_release(records, output, local_grades=root, exam3_visible=True)
+    student = output / 'abc123'
+    assert json.loads((student / 'checkoffs.json').read_text()) == {
+        **records[0], 'exam_summaries': {'exam3': [credit]},
+    }
+    assert 'exam_summaries' not in records[0]
+    assert 'exam_summaries' not in json.loads((output / 'xy99/checkoffs.json').read_text())
+    assert 'data-reviews=""' in (output / 'xy99/index.html').read_text()
+    assert 'Private feedback' in (student / 'exam3.json').read_text()
+
+
+@pytest.mark.parametrize('damage', ['exam', 'email', 'nested_credit'])
+def test_bad_saved_review_cannot_publish_a_summary(tmp_path, damage):
+    root, output = tmp_path / 'exports', tmp_path / 'students'
+    batch(root)
+    records = published_records(make_rows())
+    write_simple_release(records, output, local_grades=root)
+    student = output / 'abc123'
+    review = student / 'exam3.json'
+    saved = json.loads(review.read_text())
+    if damage == 'exam':
+        saved['exam'] = 4
+    elif damage == 'email':
+        saved['student']['email'] = 'xy99@cornell.edu'
+    else:
+        saved['questions'][0]['credit_kind'] = {'comment': "Private feedback"}
+    review.write_text(json.dumps(saved))
+    with pytest.raises(ValueError, match='exam review'):
+        write_simple_release(records, output, exam3_visible=True)
+    assert json.loads((student / 'checkoffs.json').read_text()) == records[0]
 
 
 @pytest.mark.parametrize('damage', ['missing', 'identity', 'symlink', 'manifest', 'credit'])
