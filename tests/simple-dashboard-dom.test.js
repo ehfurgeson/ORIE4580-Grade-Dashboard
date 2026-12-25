@@ -379,6 +379,13 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false, sh
     id: 'lab1-q1', label: 'Lab 1 · Question 1', kind: 'green', status: 'complete', requirements: [manual]
   });
   const absentExams = await run(assignmentData, {examData: null});
+  const short = structuredClone(assignmentData);
+  short.student.course = '5581';
+  short.standards = short.standards.slice(0, 5);
+  const shortView = await run(short, {examData});
+  assert.deepStrictEqual(shortView['#assignment-overview'].children.map(row => row.children[0].textContent),
+    ['Exam 1', 'Exam 2', 'Lab 1']);
+  assert.doesNotMatch(shortView['#completion-note'].textContent, /Retry/);
   const assignmentRows = absentExams['#assignment-overview'].children;
   assert.deepStrictEqual(assignmentRows.map(row => row.children[0].textContent),
     ['Exam 1', 'Exam 2', 'Exam 3', 'Exam Retry', 'Exam 4', 'Lab 1']);

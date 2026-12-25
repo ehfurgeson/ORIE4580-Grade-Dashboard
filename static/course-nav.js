@@ -22,12 +22,16 @@
     const studentDashboard = new URL(`students/${student}/`, root);
     dashboard.href = studentDashboard.href;
     dashboard.removeAttribute('aria-disabled');
-    nav.querySelector('[data-page="calculator"]').href = new URL(`grade_calculator/?student=${student}`, root).href;
+    const calculator = new URL(`grade_calculator/?student=${student}`, root);
+    const short = nav.dataset.course === '5581' || new URLSearchParams(location.search).get('course') === '5581';
+    if (short) calculator.searchParams.set('course', '5581');
+    nav.querySelector('[data-page="calculator"]').href = calculator.href;
     // The generated dashboard already knows which reviews this student can open.
     const reviews = nav.dataset.reviews?.split(' ');
     for (const page of ['exam3', 'exam_retry', 'exam4']) {
       const exam = nav.querySelector(`[data-page="${page}"]`);
       if (!exam) continue;
+      if (short) { exam.remove(); continue; }
       exam.removeAttribute('href');
       exam.setAttribute('aria-disabled', 'true');
       exam.setAttribute('title', `${exam.textContent} is not available.`);

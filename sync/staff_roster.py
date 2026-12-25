@@ -1,4 +1,4 @@
-"""Read the optional private roster used only by the protected staff index."""
+"""Read the private roster for the protected staff index and course selection."""
 from __future__ import annotations
 
 import csv
@@ -15,6 +15,17 @@ STAFF_ROSTER_PATH = Path('/var/lib/orie4580-dashboard/student-names.csv')
 class StaffRoster:
     columns: tuple[str, ...]
     rows: dict[str, tuple[str, ...]]
+
+    def course(self, netid: str) -> str | None:
+        if netid not in self.rows:
+            return None
+        for index, header in enumerate(self.columns):
+            if header.casefold() == 'class':
+                value = self.rows[netid][index]
+                if value not in ('4580', '5580', '5581'):
+                    raise ValueError(f"Expected 4580, 5580 or 5581 in Class for {netid}")
+                return value
+        return None
 
 
 def load_staff_roster() -> StaffRoster | None:

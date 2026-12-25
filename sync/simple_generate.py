@@ -12,7 +12,7 @@ from typing import Any
 from .combined_checkoffs import validate_combined_record
 from .simple_checkoffs import NETID_PATTERN
 from .standards import STANDARDS
-from .staff_roster import load_staff_roster
+from .staff_roster import StaffRoster, load_staff_roster
 from .examiner_exports import merge_review, review_summary
 from .local_grades import LOCAL_EXAMS, load_local_grades
 
@@ -67,11 +67,14 @@ EXAM4_HIDDEN_RULE = EXAM3_HIDDEN_RULE.replace('exam3', 'exam4')
 
 def render_staff_index(netids: list[str]) -> str:
     """Render a protected staff index from validated canonical NetIDs."""
+    return _staff_index(netids, load_staff_roster())
+
+
+def _staff_index(netids: list[str], roster: StaffRoster | None) -> str:
     if not netids or any(not NETID_PATTERN.fullmatch(netid) for netid in netids):
         raise ValueError("staff index requires validated Cornell NetIDs")
     if len(netids) != len(set(netids)):
         raise ValueError("staff index NetIDs must be unique")
-    roster = load_staff_roster()
     roster_headings = ''
     if roster is not None:
         netids = [netid for netid in netids if netid in roster.rows]
@@ -150,7 +153,7 @@ def render_staff_index(netids: list[str]) -> str:
     </section>
   </main>
   <script src="../exam-review.js?v=compact-1" defer></script>
-  <script src="../simple-dashboard.js?v=staff-s89" defer></script>
+  <script src="../simple-dashboard.js?v=course-1" defer></script>
 </body>
 </html>
 """
@@ -275,6 +278,18 @@ def _stage_exam_review(previous: Path, target: Path, review: str, pdf: str,
     return document
 
 
+def _short_course_record(record: dict) -> dict:
+    """Apply the 5581 catalog only to the served copy, after full record validation."""
+    prefixes = ('lab1-', 'lab2-', 'lab3-', 'lab4-', 'lab5-', 'exam1-', 'exam2-')
+    standards = [
+        {**standard, 'checkmarks': [mark for mark in standard['checkmarks']
+                                   if mark['id'].startswith(prefixes)]}
+        for standard in record['standards'] if standard['id'] in ('S1', 'S2', 'S3', 'S4', 'S5')
+    ]
+    return {**record, 'student': {**record['student'], 'course': '5581'},
+            'standards': standards, 'unmapped_columns': []}
+
+
 def write_simple_release(
     records: list[dict[str, Any]],
     output_dir: str | Path,
@@ -345,17 +360,21 @@ def write_simple_release(
             pdf_sources[next(iter(documents))] = _exam_pdfs(pdf_root)
 
     template = Path(template_path).read_text(encoding="utf-8")
+    roster = load_staff_roster()
+    short_template = template.replace('<!-- review-links -->', '').replace('ORIE 4580', 'ORIE 5581').replace(
+        'data-reviews=""', 'data-course="5581" data-reviews=""')
+    template = template.replace('<!-- review-links -->', '\n        '.join(
+        f'<a data-page="{stem}" aria-disabled="true">{title}</a>' for stem, title in LOCAL_EXAMS.values()
+    ))
     review_template = (Path(__file__).resolve().parents[1] / 'templates' / 'exam_student_review.html').read_text(encoding='utf-8')
     review_pages = {
         stem: review_template.format(exam=exam, stem=stem, title=title)
         for exam, (stem, title) in LOCAL_EXAMS.items()
     }
     # Use the same visibility decision for direct files, navigation and checkoffs.
-    hidden_rules = {
-        3: '' if exam3_visible else EXAM3_HIDDEN_RULE,
-        'retry': '' if exam_retry_visible else EXAM_RETRY_HIDDEN_RULE,
-        4: '' if exam4_visible else EXAM4_HIDDEN_RULE,
-    }
+    all_hidden = {3: EXAM3_HIDDEN_RULE, 'retry': EXAM_RETRY_HIDDEN_RULE, 4: EXAM4_HIDDEN_RULE}
+    visible = {3: exam3_visible, 'retry': exam_retry_visible, 4: exam4_visible}
+    hidden_rules = {exam: '' if visible[exam] else rule for exam, rule in all_hidden.items()}
     output = Path(output_dir)
     output.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{output.name}-staging-", dir=output.parent))
@@ -366,12 +385,14 @@ def write_simple_release(
         (staging / ".htaccess").write_text(STUDENTS_HTACCESS, encoding="utf-8")
         os.chmod(staging / ".htaccess", 0o640)
         (staging / "index.html").write_text(
-            render_staff_index([record["student"]["netid"] for record in records]),
+            _staff_index([record["student"]["netid"] for record in records], roster),
             encoding="utf-8",
         )
         os.chmod(staging / "index.html", 0o640)
         for record in records:
             netid = record["student"]["netid"]
+            short = roster is not None and roster.course(netid) == '5581'
+            rules = all_hidden if short else hidden_rules
             student_dir = staging / netid
             student_dir.mkdir(mode=0o750)
             summaries = {}
@@ -385,23 +406,25 @@ def write_simple_release(
                     pdf_sources.get(review, {}), published_at=local_imported_at or record['updated_at'],
                     replace=legacy, require_pdf=examiner_pdfs is not None, refresh_pdf=refresh_examiner_pdfs,
                 )
-                if not hidden_rules[exam] and (student_dir / review).is_file():
+                if not rules[exam] and (student_dir / review).is_file():
                     if document is None:
                         document = json.loads((student_dir / review).read_text(encoding='utf-8'))
                     summaries[stem] = review_summary(document, exam, netid)
             available = ' '.join(summaries)
-            dashboard = template.replace('data-reviews=""', f'data-reviews="{available}"')
+            dashboard = short_template if short else template.replace('data-reviews=""', f'data-reviews="{available}"')
             (student_dir / "index.html").write_text(dashboard, encoding="utf-8")
-            for stem, page in review_pages.items():
+            for stem, page in (() if short else review_pages.items()):
                 exam_dir = student_dir / stem
                 exam_dir.mkdir(mode=0o750)
                 (exam_dir / "index.html").write_text(page, encoding="utf-8")
                 os.chmod(exam_dir / "index.html", 0o640)
             public_record = {**record, 'exam_summaries': summaries} if summaries else record
+            if short:
+                public_record = _short_course_record(record)
             payload = json.dumps(public_record, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
             (student_dir / "checkoffs.json").write_text(payload + '\n', encoding="utf-8")
             (student_dir / ".htaccess").write_text(
-                HTACCESS_TEMPLATE.format(netid=netid) + ''.join(hidden_rules.values()), encoding="utf-8"
+                HTACCESS_TEMPLATE.format(netid=netid) + ''.join(rules.values()), encoding="utf-8"
             )
             os.chmod(student_dir / "index.html", 0o640)
             os.chmod(student_dir / "checkoffs.json", 0o640)

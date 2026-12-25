@@ -48,15 +48,14 @@ The browser requests the relative URL `students/me/grades.json`, so local and st
 ## Standalone grade calculator
 
 Serve `static/` and visit `/grade_calculator/`. The calculator loads shared
-checkmark and navigation assets, but needs no student data or build. Edit earned counts (five standards by default, with an adjustable
-standard count) to update linked
-boxes, shiny overflow, unused marks, and tentative grade cutoffs. The currently
-satisfied grade is highlighted. Reset clears all counts.
-
-The calculator uses `min(purple, 1)` for standards with purple, as confirmed
-for this draft. Extra ordinary purple and green marks do not count. Scenarios
-are held only in memory and reset on reload. Validate its algorithm against the
-Python implementation with `node tests/grade_calculator.test.js` (requires Python 3).
+checkmark and navigation assets and needs no student data or build. Select
+4580/5580 for eight pairs of linked boxes (S8 and S9 share one pair) or 5581
+for S1–S5. The calculator highlights the first matching row of the final
+cutoffs, including alternatives through B− for 4580/5580 and A− for 5581.
+Each alternative stands alone. Switching courses keeps typed counts in memory
+and ignores inactive rows. Reset clears all counts. The result is a scenario,
+and no official grades are loaded. Run `node tests/grade_calculator.test.js`
+to compare with the Python allocation and final thresholds (requires Python 3).
 
 ## Data model and grading rules
 
@@ -338,6 +337,14 @@ sudo install -o orie4580-dashboard -g www-data -m 0600 \
   /path/to/student-names.csv \
   /var/lib/orie4580-dashboard/student-names.csv
 ```
+
+The `Class` field accepts 4580, 5580 or 5581. Full publication uses it to limit
+5581 dashboards and staff totals to S1–S5, Labs 1–5 and Exams 1–2. It omits
+later review pages and denies access to retained review JSON and PDFs even when
+those exams are visible to the other courses. The calculator link opens in 5581
+mode. Without a roster match or a Class column the full catalog applies.
+Run `sudo sh scripts/rebuild_dashboard.sh` after enrollment changes. The
+authorization-only updater leaves student pages and data unchanged.
 
 The private CSV is read automatically by both normal publication (including the
 Exam 2 visibility switch) and the authorization/index updater. It is never copied

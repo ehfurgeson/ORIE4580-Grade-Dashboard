@@ -251,3 +251,55 @@ def test_exam4_hidden_import_release_and_regrade(tmp_path, monkeypatch):
     assert EXAM4_HIDDEN_RULE in (student / '.htaccess').read_text()
     assert (student / 'exam4.pdf').is_file()
     assert (student / 'exam3.json').read_bytes() == previous
+
+
+def test_5581_publication_filters_later_work_even_after_visibility_changes(tmp_path, monkeypatch):
+    from copy import deepcopy
+    from sync.checkoff_mappings import COLUMN_MAPPINGS
+    from sync.combined_checkoffs import merge_checkoffs_with_autograders, merge_exam_checkmarks
+    from sync.gradescope_exam import EXAM_OPPORTUNITIES
+    from sync.gradescope_exam2 import EXAM2_OPPORTUNITIES
+    from sync.simple_checkoffs import rows_to_simple_records
+    from sync.simple_generate import EXAM4_HIDDEN_RULE
+    from test_exam2_combined import exam
+    from test_lab89 import NOW, lab9_snapshot
+
+    roster = tmp_path / 'student-names.csv'
+    monkeypatch.setattr('sync.staff_roster.STAFF_ROSTER_PATH', roster)
+    roster.write_text('NetID,Class\nabc123,5581\nxy99,4580\n')
+    row = {**dict.fromkeys(COLUMN_MAPPINGS, True), 'NetID': 'abc123', 'Lab 10 - Others': 'S1 S2'}
+    manual = rows_to_simple_records([row], updated_at=NOW, worksheet="Lab Checkoffs")
+    records = merge_checkoffs_with_autograders(manual, lab9_snapshot())
+    records = merge_exam_checkmarks(records, exam(EXAM_OPPORTUNITIES))
+    records = merge_exam_checkmarks(records, exam(), opportunities=EXAM2_OPPORTUNITIES)
+    other = deepcopy(records[0])
+    other['student']['netid'] = 'xy99'
+    records.append(other)
+    original = deepcopy(records)
+    output = tmp_path / 'students'
+    student = output / 'abc123'
+    retry = tmp_path / 'exports'
+    batch(retry, exam='retry')
+    flags = dict(exam3_visible=True, exam_retry_visible=True, exam4_visible=True)
+    write_simple_release(records, output, local_grades=retry, **flags)
+    assert records == original
+    assert json.loads((output / 'xy99/checkoffs.json').read_text()) == other
+    assert (output / 'xy99/exam_retry/index.html').exists()
+    data = json.loads((student / 'checkoffs.json').read_text())
+    assert data['student']['course'] == '5581'
+    assert 'exam_summaries' not in data
+    assert [s['id'] for s in data['standards']] == ['S1', 'S2', 'S3', 'S4', 'S5']
+    marks = {m['id'].split('-')[0] for s in data['standards'] for m in s['checkmarks']}
+    assert marks == {'lab1', 'lab2', 'lab3', 'lab4', 'lab5', 'exam1', 'exam2'}
+    html = (student / 'index.html').read_text()
+    assert 'data-course="5581"' in html and 'data-page="exam' not in html
+    assert not any((student / stem).exists() for stem in ('exam3', 'exam_retry', 'exam4'))
+    update_authorization_files(output)
+    rules = (student / '.htaccess').read_text()
+    assert all(rule in rules for rule in (EXAM3_HIDDEN_RULE, EXAM_RETRY_HIDDEN_RULE, EXAM4_HIDDEN_RULE))
+    # Correcting the private roster restores the saved retry without a re-import.
+    roster.write_text('NetID,Class\nabc123,5580\nxy99,4580\n')
+    write_simple_release(records, output, **flags)
+    restored = json.loads((student / 'checkoffs.json').read_text())
+    assert 'exam_retry' in restored['exam_summaries']
+    assert restored['standards'] == original[0]['standards']

@@ -6,7 +6,7 @@
 <title>Checkmark to grade calculator</title>
 <link rel="stylesheet" href="../checkmarks.css">
 <link rel="stylesheet" href="../course-nav.css">
-<script src="../course-nav.js" defer></script>
+<script src="../course-nav.js?v=course-1" defer></script>
 <style>
 :root { color-scheme: light; --ink:#202124; --muted:#5f6368; --line:#dadce0; --purple:#6f42c1; --green:#137333; }
 * { box-sizing:border-box; }
@@ -18,10 +18,10 @@ button { cursor:pointer; } button:hover { background:#f1edf8; border-color:var(-
 :focus-visible { outline:3px solid var(--purple); outline-offset:3px; }
 input[type=number] { width:70px; }
 .checkmark-grid { table-layout:fixed; }
-.checkmark-grid col:first-child { width:6%; }
+.checkmark-grid col:first-child { width:8%; }
 .checkmark-grid col.input-col { width:11%; }
 .checkmark-grid col.linked-col { width:17%; }
-.checkmark-grid col.output-col { width:22%; }
+.checkmark-grid col.output-col { width:21%; }
 .checkmark-grid th[scope=row] { color:var(--ink); font-size:15px; }
 .checkmark-grid th:first-child { position:sticky; left:0; z-index:1; background:white; border-right:1px solid var(--line); padding-right:4px; }
 .checkmark-grid td:nth-child(5), .checkmark-grid th:nth-child(5) { border-left:1px solid var(--line); padding-left:6px; }
@@ -48,22 +48,35 @@ th,td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:m
   .checkmark-grid input[type=number] { font-size:12px; }
   .checkmark-grid .mark, .box-legend .mark { --checkmark-size: 20px; }
 }
-.cutoff-table { width:min(100%, 520px); table-layout:fixed; font-variant-numeric:tabular-nums; }
+.cutoff-table { width:min(100%, 640px); table-layout:fixed; font-variant-numeric:tabular-nums; }
 .cutoff-table th, .cutoff-table td { padding:7px 6px; text-align:left; overflow-wrap:anywhere; }
-.cutoff-table th:first-child { width:16%; text-align:left; border-right:1px solid var(--line); }
+.cutoff-table th:first-child { width:18%; text-align:left; border-right:1px solid var(--line); }
+.cutoff-table .alternative th { font-weight:400; }
+.cutoff-table .alternative > * { border-bottom-style:dotted; }
+.cutoff-table .first > * { border-top:2px solid var(--line); }
 .cutoff-table .chosen { color:#185abc; background:#e8f0fe; font-weight:700; box-shadow:inset 3px 0 #185abc; }
 .cutoff-table .chosen th:first-child { padding-left:8px; color:#185abc; }
-.controls { display:grid; grid-template-columns:auto 58px 1fr; align-items:center; gap:8px; margin-top:24px; }
-.controls + noscript + section { margin-top:8px; }
-.controls #reset { justify-self:end; font-size:12px; padding:3px 8px; }
-.controls label { font-size:13px; }
-.controls input[type=number] { width:58px; }
+.controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:20px; }
+.courses { display:flex; }
+.courses label { display:flex; align-items:center; gap:6px; cursor:pointer; padding:8px 12px; border:1px solid var(--line); font-weight:600; font-size:14px; }
+.courses label:has(:checked) { color:var(--purple); border-color:var(--purple); background:#f6f3fb; }
+.courses input { accent-color:var(--purple); margin:0; }
+.controls #reset { margin-left:auto; font-size:13px; padding:6px 10px; }
+#scope, #options { font-size:14px; }
+#scope + noscript + section { margin-top:8px; }
+.result:not([hidden]) { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 12px; padding:10px 14px; margin-top:16px; background:#e8f0fe; border-left:3px solid #185abc; }
+.result output { font-weight:700; font-size:20px; color:#185abc; }
+@media(max-width:540px) {
+  .checkmark-grid { min-width:525px; }
+  .cutoff-table th { font-size:11px; }
+  .courses label { padding:7px 8px; font-size:13px; }
+}
 </style>
 </head>
 <body>
 <main class="course-page">
 <header class="course-header">
-  <p class="eyebrow">ORIE 4580</p>
+  <p class="eyebrow">ORIE 4580 / 5580 / 5581</p>
   <h1>Grade calculator</h1>
   <nav class="course-nav" aria-label="Course" data-root="../">
     <a data-page="dashboard" aria-disabled="true">Dashboard</a>
@@ -73,19 +86,49 @@ th,td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:m
     <a data-page="calculator" href="../grade_calculator/" aria-current="page">Grade calculator</a>
   </nav>
 </header>
-<div class="controls"><label for="count"># of standards</label><input id="count" type="number" min="1" max="30" step="1" value="5"><button id="reset">Reset</button></div>
+<div class="controls">
+  <div class="courses" role="radiogroup" aria-label="Course">
+    <label><input type="radio" name="course" value="8" checked>4580 / 5580</label>
+    <label><input type="radio" name="course" value="5">5581</label>
+  </div>
+  <button id="reset">Reset</button>
+</div>
+<p class="muted" id="scope"></p>
 <noscript>Enable JavaScript to edit checkmarks.</noscript>
 <section aria-label="Checkmarks">
 <div class="scroll" tabindex="0" role="region" aria-label="Checkmark grid"><table class="checkmark-grid"><colgroup><col><col class="input-col"><col class="input-col"><col class="input-col"><col class="linked-col"><col class="output-col"><col class="output-col"></colgroup><thead><tr><th scope="col" aria-label="Standard"></th><th scope="col">Green ✓</th><th scope="col">Purple ✓</th><th scope="col">Shiny purple ✦</th><th scope="col">Standards-linked boxes</th><th scope="col">Shiny overflow</th><th scope="col">Earned but unused</th></tr></thead><tbody id="standards"></tbody></table></div>
 <div class="box-legend" aria-label="Box legend"><span><span class="mark checkmark green" aria-hidden="true">✓</span> Green</span><span><span class="mark checkmark purple" aria-hidden="true">✓</span> Purple</span><span><span class="mark checkmark shiny_purple" aria-hidden="true">✦</span> Shiny purple</span><span><span class="mark checkmark empty-box" aria-hidden="true">!</span> Missing</span></div>
 </section>
-<section aria-label="Tentative grade cutoffs">
+<div class="result" id="scenario" hidden><label for="estimate">Scenario grade</label><output id="estimate" aria-live="polite"></output></div>
+<section aria-labelledby="cutoff-title">
+<h2 id="cutoff-title">Final grade cutoffs</h2>
+<p id="options"></p>
+<p class="muted">Meet all four conditions in any one row. The highest qualifying grade wins. Alternatives don’t stack.</p>
 <div class="scroll"><table class="cutoff-table"><thead><tr><th scope="col">Grade</th><th scope="col">Standards with purple ≥</th><th scope="col">Total purple ≥</th><th scope="col">Shiny purple ≥</th><th scope="col">Missing ≤</th></tr></thead><tbody id="current-totals" class="current-totals"></tbody><tbody id="cutoffs"></tbody></table></div>
 </section>
 </main>
 <script>
 'use strict';
-const FALLBACK = "C- or below — instructor’s discretion";
+function finalCutoffs(n) {
+  const third = Math.ceil(n / 3), half = Math.floor(n / 2);
+  const threeQuarters = Math.floor(3 * n / 4);
+  const rules = [
+    ['A+', n, 2 * n, third, 1],
+    ['A', n - 1, Math.floor(1.5 * n), 1, 1],
+    ['A-', n - 1, n, 0, third],
+    ['B+', threeQuarters, n, 0, third],
+    ['B', threeQuarters, threeQuarters, 0, third],
+    ['B-', threeQuarters, threeQuarters, 0, 2 * third],
+    ['C+', half, threeQuarters, 0, 2 * third],
+    ['C', half, half, 0, 2 * third],
+  ];
+  const firstAlternative = rules.findIndex(([grade]) => grade === (n === 5 ? 'A-' : 'B-'));
+  return rules.flatMap(([grade, s, p, h, m], index) => {
+    const options = [[s, p, h, m]];
+    if (index >= firstAlternative) options.push([s - 1, p - 1, h, 0], [s - 1, p + 2, h, m]);
+    return options.map((limits, option) => ({grade, limits, option}));
+  });
+}
 function evaluate(rows) {
   const n = rows.length;
   const allocations = rows.map(({green, purple, shiny}) => {
@@ -99,27 +142,43 @@ function evaluate(rows) {
       ignored: purple - ordinary + green - linkedGreen, purple: ordinary + shiny, shiny, missing };
   });
   const totals = allocations.reduce((t, a) => [t[0] + Math.min(a.purple, 1), t[1] + a.purple, t[2] + a.shiny, t[3] + a.missing], [0,0,0,0]);
-  const f = Math.floor;
-  const rules = [['A+',n,2*n,n-1,1],['A',n-1,f(1.5*n),1,1],['A-',n-1,n,0,2],['B+',f(.75*n),n,0,2],['B',f(.75*n),f(.75*n),0,2],['B-',f(.75*n),f(.75*n),0,4],['C+',f(.5*n),f(.75*n),0,4],['C',f(.5*n),f(.5*n),0,4]];
-  const cutoffs = rules.map(([grade,...limits]) => ({grade, limits, gaps: limits.map((v,i) => Math.max(0,i === 3 ? totals[i]-v : v-totals[i]))}));
-  return { allocations, totals, cutoffs, grade: cutoffs.find(c => c.gaps.every(g => g === 0))?.grade || FALLBACK };
+  const cutoffs = finalCutoffs(n);
+  const chosen = cutoffs.findIndex(({limits: [s, p, h, m]}) =>
+    totals[0] >= s && totals[1] >= p && totals[2] >= h && totals[3] <= m);
+  return { allocations, totals, cutoffs, chosen, grade: cutoffs[chosen]?.grade ?? null };
 }
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
-  let rows = Array.from({length:5}, () => ({green:0,purple:0,shiny:0}));
+  const rows = Array.from({length:8}, () => ({green:0,purple:0,shiny:0}));
+  const activeRows = () => rows.slice(0, Number(document.querySelector('input[name="course"]:checked').value));
+  const standard = i => i === 7 ? 'S8/9' : `S${i + 1}`;
   function mark(kind) { const name = {empty:'Missing',green:'Green',purple:'Purple',shiny:'Shiny purple'}[kind]; return `<span class="mark checkmark ${kind === 'shiny' ? 'shiny_purple' : kind === 'empty' ? 'empty-box' : kind}" role="img" aria-label="${name}" title="${name}">${kind === 'empty' ? '!' : kind === 'shiny' ? '✦' : '✓'}</span>`; }
+  if (new URLSearchParams(location.search).get('course') === '5581') {
+    document.querySelector('input[name="course"][value="5"]').checked = true;
+  }
   function buildRows() {
-    $('standards').innerHTML = rows.map((r,i) => `<tr><th scope="row">S${i+1}</th>${['green','purple','shiny'].map(k => `<td><input type="number" min="0" max="999" step="1" value="${r[k]}" data-row="${i}" data-kind="${k}" aria-label="S${i+1} ${k === 'shiny' ? 'shiny purple' : k} earned"></td>`).join('')}<td id="linked-${i}"></td><td id="overflow-${i}"></td><td id="unused-${i}" class="unused"></td></tr>`).join('');
+    const short = activeRows().length === 5;
+    $('scope').textContent = short
+      ? 'Count only Labs 1–5 and Exams 1–2. Enter marks for S1–S5.'
+      : 'Combine S8 and S9 in the last row. Enter only eligible retry marks.';
+    $('options').textContent = `For ${short ? 'A−' : 'B−'} and below, you can cover one fewer standard with purple in two ways. Fill every linked box and the purple minimum drops by one, or earn two extra purples with the usual missing limit.`;
+    $('standards').innerHTML = activeRows().map((r,i) => `<tr><th scope="row">${standard(i)}</th>${['green','purple','shiny'].map(k => `<td><input type="number" min="0" max="999" step="1" value="${r[k]}" data-row="${i}" data-kind="${k}" aria-label="${standard(i)} ${k === 'shiny' ? 'shiny purple' : k} earned"></td>`).join('')}<td id="linked-${i}"></td><td id="overflow-${i}"></td><td id="unused-${i}" class="unused"></td></tr>`).join('');
   }
   function render() {
-    const result = evaluate(rows);
+    const result = evaluate(activeRows());
+    $('scenario').hidden = result.grade === null;
+    $('estimate').textContent = result.grade ?? '';
     $('current-totals').innerHTML = `<tr><th scope="row">Your scenario</th>${result.totals.map(v => `<td>${v}</td>`).join('')}</tr>`;
     result.allocations.forEach((a,i) => {
       $(`linked-${i}`).innerHTML = `<div class="marks">${a.linked.map(mark).join('')}</div>`;
       $(`overflow-${i}`).innerHTML = `<div class="marks">${Array(a.overflow).fill('shiny').map(mark).join('')}${Array(Math.max(0, 3 - a.overflow)).fill('<span class="mark checkmark empty-box open-slot" role="img" aria-label="Empty overflow slot" title="Empty overflow slot"></span>').join('')}</div>`;
       $(`unused-${i}`).innerHTML = `<div class="marks" aria-label="Earned but unused">${a.unused.map(mark).join('')}${Array(Math.max(0, 3 - a.unused.length)).fill('<span class="mark checkmark empty-box open-slot" role="img" aria-label="Empty unused slot" title="Empty unused slot"></span>').join('')}</div>`;
     });
-    $('cutoffs').innerHTML = result.cutoffs.map(c => `<tr class="${c.grade === result.grade ? 'chosen' : ''}"${c.grade === result.grade ? ' aria-current="true"' : ''}><th scope="row">${c.grade}</th>${c.limits.map(v => `<td>${v}</td>`).join('')}</tr>`).join('');
+    $('cutoffs').innerHTML = result.cutoffs.map((c, i) => {
+      const selected = i === result.chosen;
+      const style = c.option ? 'alternative' : 'first';
+      return `<tr class="${style}${selected ? ' chosen' : ''}"${selected ? ' aria-current="true"' : ''}><th scope="row">${c.option ? 'or ' : ''}${c.grade}</th>${c.limits.map(v => `<td>${v}</td>`).join('')}</tr>`;
+    }).join('');
 
   }
   $('standards').addEventListener('input', e => {
@@ -136,18 +195,9 @@ if (typeof document !== 'undefined') {
       input.value = rows[Number(input.dataset.row)][input.dataset.kind]; input.removeAttribute('aria-invalid');
     }
   });
-  $('count').addEventListener('change', () => {
-    const input = $('count');
-    const n = Number(input.value);
-    if (!input.validity.valid || !Number.isInteger(n) || n < 1) {
-      input.value = rows.length;
-      return;
-    }
-    rows = Array.from({length:n}, (_,i) => rows[i] || {green:0,purple:0,shiny:0});
-    buildRows(); render();
-  });
+  document.querySelector('.courses').addEventListener('change', () => { buildRows(); render(); });
   $('reset').addEventListener('click', () => {
-    rows = rows.map(() => ({green:0,purple:0,shiny:0}));
+    rows.forEach(row => { row.green = row.purple = row.shiny = 0; });
     buildRows(); render();
   });
   buildRows(); render();

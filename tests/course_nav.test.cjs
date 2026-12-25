@@ -2,11 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-function run(path, root, {staffIndex = false, status = 403, redirected = false, examStatuses = {}, reviews} = {}) {
-  const makeLink = () => ({dataset: {}, removeAttribute(name) { delete this[name]; }, setAttribute(name, value) { this[name] = value; }});
+function run(path, root, {staffIndex = false, status = 403, redirected = false, examStatuses = {}, reviews, course} = {}) {
+  const makeLink = () => ({dataset: {}, remove() { this.removed = true; }, removeAttribute(name) { delete this[name]; }, setAttribute(name, value) { this[name] = value; }});
   const order = ['dashboard', 'exam3', 'exam_retry', 'exam4', 'calculator'];
   const links = Object.fromEntries(order.map(key => [key, makeLink()]));
-  const nav = {dataset: {root, reviews}, querySelector: selector => links[selector.match(/"(.*?)"/)[1]],
+  const nav = {dataset: {root, reviews, course}, querySelector: selector => links[selector.match(/"(.*?)"/)[1]],
     prepend: link => { order.unshift(link.dataset.page); links[link.dataset.page] = link; }};
   const url = new URL(path, 'https://example.org');
   const requests = [];
@@ -31,6 +31,16 @@ test('generated dashboard uses its visible reviews without probing exam JSON', (
     assert.equal(links.exam_retry['aria-disabled'], 'true');
     assert.equal(links.exam3.href, reviews ? 'https://example.org/course/students/abc123/exam3/' : undefined);
     assert.equal(links.exam4.href, reviews ? 'https://example.org/course/students/abc123/exam4/' : undefined);
+  }
+});
+test('5581 navigation opens the short calculator and omits later exams', () => {
+  const dashboard = run('/course/students/abc123/', '../../', {course: '5581'});
+  const url = 'https://example.org/course/grade_calculator/?student=abc123&course=5581';
+  assert.equal(dashboard.links.calculator.href, url);
+  const calculator = run(url, '../');
+  for (const page of [dashboard, calculator]) {
+    for (const exam of ['exam3', 'exam_retry', 'exam4']) assert.ok(page.links[exam].removed);
+    assert.equal(page.requests.length, 1);
   }
 });
 test('navigation preserves the student across exam and calculator pages', async () => {

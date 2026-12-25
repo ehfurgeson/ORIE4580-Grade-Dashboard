@@ -18,6 +18,7 @@
   // with an error. Keep this boundary shared by student and staff views.
   function applyExamSummaries(data) {
     const unavailable = [], absent = new Map();
+    if (data.student.course === '5581') return {data, unavailable, absent};
     const adapter = window.Exam3Review;
     for (const source of reviewPages) {
       try {
@@ -370,7 +371,8 @@
       'Your lab checkoffs, autograder results, and available exam checkmarks, mapped to course standards.';
     document.querySelector('#completion-note').textContent =
       'Lab green checkmarks require the listed Lab sources. Manual-only Lab opportunities have no autograded component. Exam 1 scores over 0.8 earn their mapped purple or shiny-purple checkmark. Exam 2 requires fully correct parts: Q1 at least 4 of 5, Q2 at least 7 of 8, Q3 at least 5 of 6, and all parts for other questions except Q8. Q8 earns one shiny-purple mark for all 4 parts correct; otherwise, parts 8.1 and 8.2 correct earn one purple mark. ' +
-      'Exam Retry credit counts only in standards without a purple or shiny-purple checkmark from Exams 1–3.';
+      (data.student.course === '5581' ? '' :
+        'Exam Retry credit counts only in standards without a purple or shiny-purple checkmark from Exams 1–3.');
     document.querySelector('#student-netid').textContent = data.student.netid;
     document.querySelector('#worksheet').textContent = data.worksheet;
     const time = document.querySelector('#updated-at');
