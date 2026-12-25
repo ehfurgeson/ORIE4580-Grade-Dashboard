@@ -40,7 +40,7 @@ for (let i = 0; i < 5; i++) enter(i, 'green', 2);
 for (let i = 0; i < 3; i++) enter(i, 'purple', i === 0 ? 2 : 1);
 assert.equal(nodes.scenario.hidden, false);
 assert.equal(nodes.estimate.textContent, 'A-');
-assert.match(nodes.cutoffs.innerHTML, /aria-current="true"><th scope="row">or A-/);
+assert.match(nodes.cutoffs.innerHTML, /aria-current="true"><th scope="row">or<\/th>/);
 assert.equal(nodes.cutoffs.innerHTML.match(/aria-current/g).length, 1);
 short.checked = false;
 nodes.courses.change();

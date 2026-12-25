@@ -62,8 +62,7 @@ th,td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:m
 .courses label:has(:checked) { color:var(--purple); border-color:var(--purple); background:#f6f3fb; }
 .courses input { accent-color:var(--purple); margin:0; }
 .controls #reset { margin-left:auto; font-size:13px; padding:6px 10px; }
-#scope, #options { font-size:14px; }
-#scope + noscript + section { margin-top:8px; }
+.controls + noscript + section { margin-top:8px; }
 .result:not([hidden]) { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 12px; padding:10px 14px; margin-top:16px; background:#e8f0fe; border-left:3px solid #185abc; }
 .result output { font-weight:700; font-size:20px; color:#185abc; }
 @media(max-width:540px) {
@@ -93,7 +92,6 @@ th,td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:m
   </div>
   <button id="reset">Reset</button>
 </div>
-<p class="muted" id="scope"></p>
 <noscript>Enable JavaScript to edit checkmarks.</noscript>
 <section aria-label="Checkmarks">
 <div class="scroll" tabindex="0" role="region" aria-label="Checkmark grid"><table class="checkmark-grid"><colgroup><col><col class="input-col"><col class="input-col"><col class="input-col"><col class="linked-col"><col class="output-col"><col class="output-col"></colgroup><thead><tr><th scope="col" aria-label="Standard"></th><th scope="col">Green ✓</th><th scope="col">Purple ✓</th><th scope="col">Shiny purple ✦</th><th scope="col">Standards-linked boxes</th><th scope="col">Shiny overflow</th><th scope="col">Earned but unused</th></tr></thead><tbody id="standards"></tbody></table></div>
@@ -102,8 +100,7 @@ th,td { padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:m
 <div class="result" id="scenario" hidden><label for="estimate">Scenario grade</label><output id="estimate" aria-live="polite"></output></div>
 <section aria-labelledby="cutoff-title">
 <h2 id="cutoff-title">Final grade cutoffs</h2>
-<p id="options"></p>
-<p class="muted">Meet all four conditions in any one row. The highest qualifying grade wins. Alternatives don’t stack.</p>
+<p class="muted">Some cutoffs are relaxed compared to what is in the syllabus.</p>
 <div class="scroll"><table class="cutoff-table"><thead><tr><th scope="col">Grade</th><th scope="col">Standards with purple ≥</th><th scope="col">Total purple ≥</th><th scope="col">Shiny purple ≥</th><th scope="col">Missing ≤</th></tr></thead><tbody id="current-totals" class="current-totals"></tbody><tbody id="cutoffs"></tbody></table></div>
 </section>
 </main>
@@ -157,11 +154,6 @@ if (typeof document !== 'undefined') {
     document.querySelector('input[name="course"][value="5"]').checked = true;
   }
   function buildRows() {
-    const short = activeRows().length === 5;
-    $('scope').textContent = short
-      ? 'Count only Labs 1–5 and Exams 1–2. Enter marks for S1–S5.'
-      : 'Combine S8 and S9 in the last row. Enter only eligible retry marks.';
-    $('options').textContent = `For ${short ? 'A−' : 'B−'} and below, you can cover one fewer standard with purple in two ways. Fill every linked box and the purple minimum drops by one, or earn two extra purples with the usual missing limit.`;
     $('standards').innerHTML = activeRows().map((r,i) => `<tr><th scope="row">${standard(i)}</th>${['green','purple','shiny'].map(k => `<td><input type="number" min="0" max="999" step="1" value="${r[k]}" data-row="${i}" data-kind="${k}" aria-label="${standard(i)} ${k === 'shiny' ? 'shiny purple' : k} earned"></td>`).join('')}<td id="linked-${i}"></td><td id="overflow-${i}"></td><td id="unused-${i}" class="unused"></td></tr>`).join('');
   }
   function render() {
@@ -177,7 +169,7 @@ if (typeof document !== 'undefined') {
     $('cutoffs').innerHTML = result.cutoffs.map((c, i) => {
       const selected = i === result.chosen;
       const style = c.option ? 'alternative' : 'first';
-      return `<tr class="${style}${selected ? ' chosen' : ''}"${selected ? ' aria-current="true"' : ''}><th scope="row">${c.option ? 'or ' : ''}${c.grade}</th>${c.limits.map(v => `<td>${v}</td>`).join('')}</tr>`;
+      return `<tr class="${style}${selected ? ' chosen' : ''}"${selected ? ' aria-current="true"' : ''}><th scope="row">${c.option ? 'or' : c.grade}</th>${c.limits.map(v => `<td>${v}</td>`).join('')}</tr>`;
     }).join('');
 
   }
