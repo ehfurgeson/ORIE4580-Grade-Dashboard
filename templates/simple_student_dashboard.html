@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ORIE 4580 Standards Dashboard</title>
-  <link rel="stylesheet" href="../../simple-style.css">
+  <link rel="stylesheet" href="../../simple-style.css?v=final-1">
   <link rel="stylesheet" href="../../course-nav.css">
   <script src="../../course-nav.js?v=course-1" defer></script>
 </head>
@@ -25,6 +25,11 @@
       <div class="student-meta">
         <p>NetID: <strong id="student-netid"></strong></p>
         <p>Last synced: <time id="updated-at"></time></p>
+      </div>
+      <div id="final-grade" hidden>
+        <button type="button" id="toggle-grade" aria-expanded="false" aria-controls="grade-result">Show final letter grade</button>
+        <strong id="grade-result" role="status" aria-live="polite"></strong>
+        <p class="note">For S/U students, this shows the equivalent letter grade. Press Escape or switch tabs to hide it.</p>
       </div>
       <section id="unmapped-columns-section" class="pending-mappings" aria-labelledby="unmapped-columns-title" hidden>
         <h2 id="unmapped-columns-title">Pending Sheet mappings</h2>
@@ -60,6 +65,6 @@
   </main>
   <script>window.CHECKOFF_DATA_URL = "checkoffs.json";</script>
   <script src="../../exam-review.js?v=compact-1" defer></script>
-  <script src="../../simple-dashboard.js?v=course-1" defer></script>
+  <script src="../../simple-dashboard.js?v=final-1" defer></script>
 </body>
 </html>

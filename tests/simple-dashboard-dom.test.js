@@ -40,7 +40,7 @@ class Element {
 
 function elements() {
   const selectors = [
-    "#status", "#dashboard", ".summary-strip span", "#dashboard-description",
+    "#final-grade", "#toggle-grade", "#grade-result", "#status", "#dashboard", ".summary-strip span", "#dashboard-description",
     "#completion-note", "#student-netid", "#worksheet", "#updated-at",
     "#unmapped-columns-section", "#unmapped-columns", "#checkmark-overview",
     "#standards", "#earned-total", "#assignment-overview"
@@ -64,6 +64,7 @@ function payload(version, pending) {
 async function run(data, { legacyTemplate = false, examData = undefined, retryData = null, exam4Data = null } = {}) {
   const nodes = elements();
   nodes["#dashboard"].hidden = true;
+  nodes['#final-grade'].hidden = true;
   nodes["#unmapped-columns-section"].hidden = true;
   if (legacyTemplate) {
     delete nodes["#unmapped-columns-section"];
@@ -84,8 +85,8 @@ async function run(data, { legacyTemplate = false, examData = undefined, retryDa
   }
   const requests = [];
   const context = {
-    window: {},
-    document: {
+    window: nodes.win = new Element(),
+    document: nodes.doc = Object.assign(new Element(), {
       querySelector(selector) {
         if (selector === '#staff-index' || selector === '#file' || selector === '#exam3-page') return null;
         if (selector === "#unmapped-columns-section" || selector === "#unmapped-columns") {
@@ -97,7 +98,7 @@ async function run(data, { legacyTemplate = false, examData = undefined, retryDa
       createElement(tag) { return new Element(tag); },
       createElementNS(ns, tag) { return new Element(tag); },
       createDocumentFragment() { return new Element("fragment"); }
-    },
+    }),
     location: {hash: ''},
     fetch: async url => {
       requests.push(url);
@@ -110,6 +111,7 @@ async function run(data, { legacyTemplate = false, examData = undefined, retryDa
   vm.runInNewContext(source, context, { filename: "simple-dashboard.js" });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepStrictEqual(requests, ['checkoffs.json'], 'Only the summary loads on a student dashboard');
+  nodes.requests = requests;
   return nodes;
 }
 
@@ -275,6 +277,33 @@ async function checkStaffIndex(withRoster = false, supplementFailure = false, sh
 }
 
 (async () => {
+  const grade = await run({...payload(6, []), final_grade: 'B+'});
+  const button = grade['#toggle-grade'], result = grade['#grade-result'];
+  assert.strictEqual(result.textContent, '');
+  assert.strictEqual(grade['#final-grade'].hidden, false);
+  for (const dismiss of [
+    () => button.listeners.click(),
+    () => grade.doc.listeners.keydown({key: 'Escape'}),
+    () => grade.win.listeners.blur(),
+    () => grade.win.listeners.pagehide(),
+    () => grade.win.listeners.pageshow(),
+    () => {
+      grade.doc.hidden = true;
+      grade.doc.listeners.visibilitychange();
+      grade.doc.hidden = false;
+      grade.doc.listeners.visibilitychange();
+    }
+  ]) {
+    button.listeners.click();
+    assert.strictEqual(result.textContent, 'B+');
+    dismiss();
+    assert.strictEqual(result.textContent, '');
+    assert.strictEqual(button.attributes['aria-expanded'], 'false');
+  }
+  assert.deepStrictEqual(grade.requests, ['checkoffs.json']);
+  assert.strictEqual((await run({...payload(6, []), final_grade: 'review'}))['#final-grade'].hidden, true);
+  assert.strictEqual((await run(payload(6, [])))['#final-grade'].hidden, true);
+
   const labs89 = payload(6, []);
   labs89.standards.push(...['S8', 'S9'].map(id => ({id, name: `Standard ${id}`, checkmarks: []})));
   const manual = {id: 'manual', label: 'Manual checkoff', source: 'google_sheet', status: 'complete', details: []};

@@ -365,6 +365,35 @@
     container.append(renderLinkedBoxes(allocation), overflow);
   }
 
+  function setupFinalGrade(letter) {
+    if (typeof letter !== 'string' || !/^[ABC][+-]?$/.test(letter)) return;
+    const panel = document.querySelector('#final-grade');
+    if (!panel) return;
+    const toggle = document.querySelector('#toggle-grade');
+    const result = document.querySelector('#grade-result');
+
+    function hide() {
+      result.textContent = '';
+      toggle.textContent = 'Show final letter grade';
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+
+    toggle.addEventListener('click', () => {
+      if (result.textContent || document.hidden) return hide();
+      result.textContent = letter;
+      toggle.textContent = 'Hide final letter grade';
+      toggle.setAttribute('aria-expanded', 'true');
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') hide();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) hide();
+    });
+    for (const event of ['blur', 'pagehide', 'pageshow']) window.addEventListener(event, hide);
+    panel.hidden = false;
+  }
+
   function render({ data, absent, unavailable }, updatedAt, unmappedColumns) {
     document.querySelector('.summary-strip span').textContent = 'Checkmarks earned';
     document.querySelector('#dashboard-description').textContent =
@@ -413,6 +442,7 @@
       standards.append(article);
     }
     document.querySelector('#earned-total').textContent = `${earned} of ${available}`;
+    setupFinalGrade(data.final_grade);
     statusElement.hidden = true;
     dashboard.hidden = false;
   }

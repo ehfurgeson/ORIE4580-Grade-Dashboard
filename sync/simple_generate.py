@@ -14,6 +14,7 @@ from .simple_checkoffs import NETID_PATTERN
 from .standards import STANDARDS
 from .staff_roster import StaffRoster, load_staff_roster
 from .examiner_exports import merge_review, review_summary
+from .final_grade import final_letter
 from .local_grades import LOCAL_EXAMS, load_local_grades
 
 
@@ -391,7 +392,8 @@ def write_simple_release(
         os.chmod(staging / "index.html", 0o640)
         for record in records:
             netid = record["student"]["netid"]
-            short = roster is not None and roster.course(netid) == '5581'
+            course = roster.course(netid) if roster else None
+            short = course == '5581'
             rules = all_hidden if short else hidden_rules
             student_dir = staging / netid
             student_dir.mkdir(mode=0o750)
@@ -412,15 +414,19 @@ def write_simple_release(
                     summaries[stem] = review_summary(document, exam, netid)
             available = ' '.join(summaries)
             dashboard = short_template if short else template.replace('data-reviews=""', f'data-reviews="{available}"')
+            public_record = {**record, 'exam_summaries': summaries} if summaries else record
+            if short:
+                public_record = _short_course_record(record)
+            if course and (short or all(visible.values())):
+                grade = final_letter(public_record)
+                if grade:
+                    public_record = {**public_record, 'final_grade': grade}
             (student_dir / "index.html").write_text(dashboard, encoding="utf-8")
             for stem, page in (() if short else review_pages.items()):
                 exam_dir = student_dir / stem
                 exam_dir.mkdir(mode=0o750)
                 (exam_dir / "index.html").write_text(page, encoding="utf-8")
                 os.chmod(exam_dir / "index.html", 0o640)
-            public_record = {**record, 'exam_summaries': summaries} if summaries else record
-            if short:
-                public_record = _short_course_record(record)
             payload = json.dumps(public_record, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
             (student_dir / "checkoffs.json").write_text(payload + '\n', encoding="utf-8")
             (student_dir / ".htaccess").write_text(

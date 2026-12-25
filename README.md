@@ -346,6 +346,18 @@ mode. Without a roster match or a Class column the full catalog applies.
 Run `sudo sh scripts/rebuild_dashboard.sh` after enrollment changes. The
 authorization-only updater leaves student pages and data unchanged.
 
+A full rebuild computes final letter grades from the released checkmarks and
+exam summaries. It requires a matching Class, Exams 1 and 2 in the record,
+and, for 4580/5580, all three later exam visibility switches on. A student
+who missed an exam can still receive a grade. If no cutoff applies, the
+reveal control and grade field are omitted.
+
+The student's protected `checkoffs.json` includes the computed `final_grade`.
+The button reveals it immediately without another request. Escape, focus loss,
+or navigation clears the display. S/U students see their letter
+equivalent. No official grade CSVs are needed. A refresh recomputes grades,
+so changes to the underlying checkmarks can change the displayed letter.
+
 The private CSV is read automatically by both normal publication (including the
 Exam 2 visibility switch) and the authorization/index updater. It is never copied
 into the served tree. The staff-protected index shows NetID first as the dashboard

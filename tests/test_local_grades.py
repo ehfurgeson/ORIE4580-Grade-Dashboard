@@ -283,7 +283,7 @@ def test_5581_publication_filters_later_work_even_after_visibility_changes(tmp_p
     flags = dict(exam3_visible=True, exam_retry_visible=True, exam4_visible=True)
     write_simple_release(records, output, local_grades=retry, **flags)
     assert records == original
-    assert json.loads((output / 'xy99/checkoffs.json').read_text()) == other
+    assert json.loads((output / 'xy99/checkoffs.json').read_text()) == {**other, 'final_grade': 'B-'}
     assert (output / 'xy99/exam_retry/index.html').exists()
     data = json.loads((student / 'checkoffs.json').read_text())
     assert data['student']['course'] == '5581'

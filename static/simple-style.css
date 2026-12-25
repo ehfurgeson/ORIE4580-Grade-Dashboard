@@ -307,3 +307,24 @@ header > p:last-child { margin: .4rem 0 0; color: var(--muted); }
 .staff-table th[scope="row"],
 .staff-table th[data-sort="netid"] { position: sticky; left: 3.5rem; white-space: nowrap; background: #fff; z-index: 1; }
 .staff-table thead th[data-sort="netid"] { background: var(--soft); z-index: 3; }
+
+#final-grade:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem 1rem;
+  padding: .85rem 0;
+  border-bottom: 1px solid var(--line);
+}
+#toggle-grade {
+  padding: .5rem .75rem;
+  border: 1px solid var(--ink);
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+#toggle-grade:hover { background: var(--soft); }
+#grade-result { font-size: 1.25rem; }
+#final-grade .note { margin: 0; flex-basis: 100%; }
